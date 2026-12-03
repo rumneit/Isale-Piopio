@@ -298,6 +298,11 @@ export class OrdersPage implements OnInit {
     this.router.navigateByUrl(`/order/${order.id}`);
   }
 
+  duplicateOrder(order: Order, event: Event): void {
+    event.stopPropagation();
+    this.router.navigate(['/sale'], { queryParams: { copy: order.id } });
+  }
+
   openAdd() {
     // Dùng duy nhất màn hình Bán hàng đầy đủ. Màn hình /order/add cũ không có
     // thông tin khách mới và đơn vị bán Thùng/Lốc nên tạo ra dữ liệu thiếu.
