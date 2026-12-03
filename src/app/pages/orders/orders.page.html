@@ -107,6 +107,14 @@
                 <ion-badge [color]="order.paid ? 'success' : 'warning'">{{ order.paid ? 'Đã trả' : 'Còn nợ' }}</ion-badge>
               </div>
             </div>
+            @if (!selectMode()) {
+              <ion-button
+                fill="outline"
+                size="small"
+                (click)="duplicateOrder(order, $event)"
+                [attr.aria-label]="'Nhân bản đơn hàng ' + order.code"
+              >Nhân bản</ion-button>
+            }
             <div class="order-fields">
               <div class="field-row">
                 <div class="field">
