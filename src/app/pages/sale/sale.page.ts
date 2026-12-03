@@ -317,6 +317,8 @@ export class SalePage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const editId = this.route.snapshot.queryParamMap.get('edit');
+    const copyId = editId ? null : this.route.snapshot.queryParamMap.get('copy');
+    const sourceId = editId || copyId;
     if (editId) this.editingOrderId.set(editId);
     this.orderCode = this.ordersService.newCode();
     this.orderDate = this.toLocalInput(new Date().toISOString());
@@ -329,7 +331,7 @@ export class SalePage implements OnInit {
         this.customersService.list(),
         this.moneyAccountsService.list(),
         this.settingsService.load(),
-        editId ? this.ordersService.getWithItems(editId) : Promise.resolve(null),
+        sourceId ? this.ordersService.getWithItems(sourceId) : Promise.resolve(null),
       ]);
       this.allowNegativeStock.set(this.settingsService.booleanValue('allow_negative_stock'));
       this.products.set(products);
@@ -342,13 +344,28 @@ export class SalePage implements OnInit {
         .then((cols) => this.hasOrderExtras.set(cols))
         .catch(() => {});
 
-      if (editId) {
+      if (sourceId) {
         if (!editData?.order) {
-          await this.toast('Không tìm thấy đơn hàng cần sửa', 'danger');
+          await this.toast(copyId ? 'Không tìm thấy đơn hàng cần nhân bản' : 'Không tìm thấy đơn hàng cần sửa', 'danger');
           this.router.navigateByUrl('/order', { replaceUrl: true });
           return;
         }
         this.applyOrderToSale(editData.order, editData.items);
+        if (copyId) {
+          this.editingOrder.set(null);
+          this.originalQtyByProduct.clear();
+          this.activeNonce = crypto.randomUUID();
+          this.orderCode = this.ordersService.newCode();
+          this.orderDate = this.toLocalInput(new Date().toISOString());
+          this.status = 'pending';
+          this.paymentMethod = this.selectedCustomerId ? 'DEBT' : 'CASH';
+          this.customerPaid = 0;
+          this.shippingCode = '';
+          this.shipperName = '';
+          this.shipperPhone = '';
+          this.items.update((items) => items.map((item) => ({ ...item, id: crypto.randomUUID() })));
+          await this.toast('Đã nhân bản. Kiểm tra giá, tồn kho và thanh toán trước khi lưu đơn mới.');
+        }
       } else {
         // Nếu mở từ nút "Tạo đơn: quét mã" → tự thêm sản phẩm theo mã vạch
         const barcode = this.route.snapshot.queryParamMap.get('barcode');
@@ -366,8 +383,8 @@ export class SalePage implements OnInit {
       this.orderTabs.set([this.currentSnap()]);
     } catch (e) {
       console.error('load sale data failed', e);
-      if (editId) {
-        await this.toast('Không tải được đơn hàng để sửa', 'danger');
+      if (sourceId) {
+        await this.toast(copyId ? 'Không tải được đơn hàng để nhân bản' : 'Không tải được đơn hàng để sửa', 'danger');
         this.router.navigateByUrl('/order', { replaceUrl: true });
       }
     } finally {

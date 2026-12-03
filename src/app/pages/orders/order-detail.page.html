@@ -59,6 +59,12 @@
 
       @if (tab() === 'info') {
         <div class="app-card">
+          <ion-button expand="block" fill="outline" (click)="duplicateInSale()" [disabled]="busy()">
+            Nhân bản đơn hàng
+          </ion-button>
+          <p>Tạo đơn mới với cùng khách hàng, sản phẩm, số lượng và giá bán. Kiểm tra lại trước khi lưu.</p>
+        </div>
+        <div class="app-card">
           <ion-list lines="full">
             @if (hasPaymentMethod) {
               <ion-item button detail="true" (click)="changePayment()">

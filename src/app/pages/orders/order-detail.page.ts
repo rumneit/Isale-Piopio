@@ -193,6 +193,12 @@ export class OrderDetailPage implements OnInit {
     this.router.navigate(['/sale'], { queryParams: { edit: order.id } });
   }
 
+  duplicateInSale(): void {
+    const order = this.order();
+    if (!order || this.busy()) return;
+    this.router.navigate(['/sale'], { queryParams: { copy: order.id } });
+  }
+
   constructor() {
     addIcons({ trashOutline, cashOutline, receiptOutline, personOutline, ellipseOutline, checkmarkCircleOutline, printOutline, returnDownBackOutline, cardOutline, cubeOutline, callOutline, locationOutline, swapVerticalOutline, barcodeOutline, qrCodeOutline, walletOutline, arrowDownCircleOutline, arrowUpCircleOutline, createOutline });
     // Canvas chỉ tồn tại khi tab Mã vạch được render — vẽ lại mỗi khi tab/canvas sẵn sàng
