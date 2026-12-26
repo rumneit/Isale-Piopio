@@ -2,7 +2,7 @@
 <ion-content>
   <main class="tax-shell" [attr.aria-busy]="busy()">
     <header class="tax-heading"><div><p class="eyebrow">PIOPIO · SỔ KẾ TOÁN ĐỘC LẬP</p><h1>Kế Toán Thuế</h1><p>Chứng từ, lô hàng và thuế trong một không gian riêng.</p></div><span class="isolation">Dữ liệu tách biệt với bán hàng / tồn kho</span></header>
-    @if (error()) { <div role="alert" class="notice danger">{{ error() }}</div> }
+    @if (error() && !editor) { <div role="alert" class="notice danger">{{ error() }}</div> }
     @if (message()) { <div role="status" class="notice success">{{ message() }}</div> }
     @if (busy()) { <p role="status">Đang xử lý…</p> }
     <section class="panel book-picker">
@@ -73,6 +73,7 @@
             </tbody></table></div><button class="secondary" (click)="editorLines.push(blankLine())">+ Thêm dòng</button>
             @if (editor.source_type !== 'manual') {<label class="check"><input type="checkbox" [(ngModel)]="confirmedImport" /> Tôi đã đối chiếu mọi dòng, thuế và tổng với file gốc.</label>}
             <p>Nháp không đổi tồn. Ghi sổ mua cần tên nguồn đã gán ở Danh mục. Tiền và thuế được tính lại bằng decimal tại máy chủ.</p>
+            @if (error()) {<p role="alert" class="notice danger">{{ error() }}</p>}
             <div class="row-actions"><button class="secondary" (click)="saveDocument(false)" [disabled]="!!importError">Cất nháp</button><button (click)="saveDocument(true)" [disabled]="!!importError">Cất và ghi sổ</button></div></fieldset>
           </section>
         }
