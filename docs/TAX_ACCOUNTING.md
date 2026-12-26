@@ -55,9 +55,26 @@ npm audit --audit-level=high
 
 `qa/tax-accounting.test.mjs` chạy PostgreSQL PGlite độc lập, dùng đúng migration mới, kiểm tra RLS bằng role authenticated. Có bảng POS giả lập chứa số liệu sentinel để xác nhận không bị thay đổi. Fixture FIFO đúng 3.250.000, tồn 500 và hóa đơn 5.670.000. Kiểm tra vượt tồn, mapping lạ, chọn tay lỗi, unpost, snapshot quy đổi, thanh toán chống trùng, cross-book và viewer/stranger. `tax-utils.spec.ts` kiểm tra text mẫu, thiếu dữ liệu, HTML escaping và không lộ nguồn/giá vốn khi in.
 
+## Kết quả áp dụng migration
+
+Người dùng đã xác nhận chạy migration, bắt buộc tách nghiệp vụ thuế với POS. Đã chạy thành công trong SQL Editor của project `ndsrwpsdqmsbclverbpm`, chọn bật RLS trong hộp xác nhận Supabase. SHA256 của file đã chạy: `1bff92638d769c11216b2467455eed4f6052560a8fe7abd22520eade3676cf28`.
+
+Kiểm tra trực tiếp sau khi chạy:
+
+- 10/10 bảng mới tồn tại, 10/10 bật RLS và có policy đọc theo sổ.
+- 0 bảng cho `anon` truy cập; 0 bảng cho `authenticated` INSERT/UPDATE/DELETE trực tiếp.
+- 0 khóa ngoại giữa bộ bảng mới và các bảng nghiệp vụ khác, theo cả hai chiều. Chỉ dùng chung danh tính `auth.users`.
+- 0 trigger trên bảng mới; 0 hàm `tax_*` tham chiếu bảng POS; 0 hàm `tax_*` cho `anon` thực thi.
+- Số sổ, chứng từ, lô và thanh toán thuế đều bằng 0. Không sao chép hoặc seed từ dữ liệu thật.
+- Đối chiếu trước/sau: số bản ghi và tổng số liệu ở `products`, `orders`, `customers`, `transactions`, `money_accounts` giữ nguyên. Không sửa dữ liệu cũ.
+
+Đây là **tách dữ liệu nghiệp vụ trong cùng dự án Supabase**, không phải hai máy chủ hay hai dự án vật lý. Auth, hạ tầng, tài nguyên tính toán và sao lưu cấp dự án vẫn dùng chung. Các RPC chỉ thao tác `tax_*`, không gọi luồng bán hàng/tồn kho cũ.
+
+Migration được chạy thủ công qua SQL Editor, không tự ghi nhận vào lịch sử Supabase CLI. Nếu sau này chuyển sang `supabase db push`, cần baseline/repair lịch sử cho version này trước; không chạy lại file tạo bảng lên database đã có.
+
 ## Triển khai còn cần xác nhận
 
-- Đã đối chiếu URL cấu hình ứng dụng với dashboard: project `ndsrwpsdqmsbclverbpm`. Migration đã nạp trong SQL Editor nhưng **chưa chạy** vì Supabase yêu cầu xác nhận thao tác quản trị. Không dùng anon key để chạy DDL, không xin bí mật qua chat.
+- Database đã sẵn sàng; không dùng anon key để chạy DDL, không xin bí mật qua chat.
 - Tạo preview từ branch, đăng nhập để mở thử desktop/mobile, chạy đầy đủ mua → bán → bỏ ghi → in. Kiểm tra PDF thật của nhà cung cấp khi có file.
 - Xác nhận trước khi gộp production theo CODEX_PROMPT/DEPLOYMENT của gói bàn giao. Chưa dùng production như môi trường test.
 - Trước dùng thật: thông tin công ty/MST, quy đổi thực tế, phương pháp khấu trừ VAT, người được phân quyền, số dư đầu kỳ theo lô. Chưa tự suy ra các dữ liệu này từ POS.
