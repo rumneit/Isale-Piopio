@@ -14,7 +14,9 @@ Người dùng đã đăng nhập preview và xác nhận đưa tính năng lên
 
 Đối chiếu POS trước và sau toàn bộ các thao tác mẫu: 133 sản phẩm, 165 đơn hàng, 121 khách hàng, 156 giao dịch, 2 ví; tổng tồn, giá trị, tổng đơn, dư nợ và tổng giao dịch đều giữ nguyên.
 
-Kiểm tra hình ảnh tại khung thực tế 639px và 1280px; trang không tràn ngang, bảng/menu cuộn trong khung. Công cụ không áp dụng được override 390px, nên chưa coi đây là kiểm thử trên điện thoại thật. Bước file chooser PDF qua tự động hóa bị gián đoạn; không coi upload PDF end-to-end là đã đạt. PDF.js đã đọc được PDF thực được tạo bởi `qa/create-tax-smoke-pdf.mjs`; parser text mẫu và chống lộ thông tin có unit test. Chưa có PDF thật của nhà cung cấp để đối chiếu nhiều bố cục.
+Lượt QA bổ sung đã chọn file PDF qua file chooser của trình duyệt trên preview. PDF tiếng Việt tổng hợp từ `qa/create-tax-pdf-cases.mjs` được đọc đúng: NCC A, HG1000, 500 × 2.000, thuế 8%, tổng 1.080.000. Chưa xác nhận đối chiếu thì không cất được. Thay bằng PDF không có text xóa dòng/số tiền/xác nhận của file trước; PDF hỏng và PDF 31 trang báo lỗi, chặn cất. Bộ test còn kiểm tra file quá 10 MB, hủy bộ chọn file, lỗi nạp PDF và dọn worker khi lỗi. PDF thật của nhà cung cấp với các bố cục khác chưa được cung cấp.
+
+Đã đo viewport thực tế 375 × 812 và 390 × 844 trong trình duyệt, ngoài 639px/1280px của lượt trước. Ở 375px, dòng nhập hàng thành các trường có nhãn, không tràn hoặc cần kéo ngang; cỡ chữ nhập 16px, bàn phím số thập phân. Bảng danh sách và menu vẫn cuộn trong khung. Bản in có nút in/đóng ngoài iframe; bảng bản in cuộn riêng trên màn nhỏ, bố cục in giấy giữ nguyên. Đây là kiểm thử responsive bằng trình duyệt, chưa phải kiểm thử thiết bị iOS/Android thật.
 
 ## Bộ bảng riêng
 
@@ -47,7 +49,7 @@ Nút tạo mẫu tạo một **sổ mới** chứa A/B/C/D, HG1000/HT04/HT05, 2 
 
 ## PDF và Excel
 
-PDF.js chạy ở worker cùng origin, không bật XFA; giới hạn 10 MB / 30 trang. File gốc không upload, chưa có tính năng lưu bản gốc. Không có OCR. Bộ parser chắc chắn hiện hỗ trợ mẫu text trong gói có cột phân tách `|`; bố cục khác cần xem text và nhập/sửa tay. Bắt buộc xác nhận nhập; máy chủ đối chiếu tổng khi nhập tổng gốc.
+PDF.js chạy ở worker cùng origin, không bật XFA; giới hạn 10 MB / 30 trang / 500.000 ký tự trích xuất. Worker được dọn kể cả khi nạp file thất bại. File gốc không upload, chưa có tính năng lưu bản gốc. Không có OCR. Bộ parser chắc chắn hiện hỗ trợ mẫu text trong gói có cột phân tách `|`; bố cục khác cần xem text và nhập/sửa tay. Đổi file xóa dữ liệu nhập và xác nhận trước đó. UI bắt buộc xác nhận nhập và tổng gốc trước khi cất; máy chủ đối chiếu tổng được gửi lên. Chưa lưu tổng gốc thành một cột riêng; khi mở lại nháp nhập file, ô đối chiếu được khởi tạo bằng tổng nháp hiện có để người dùng kiểm lại.
 
 Excel/CSV hiện dùng mẫu cột: `Tên nguồn`, `Đơn vị`, `Số lượng`, `Đơn giá`, `Thuế suất`. Số theo định dạng máy, thuế ví dụ `0.08`. Tối đa 500 dòng. Chưa có wizard tự ánh xạ cột tùy ý hoặc import nhiều hóa đơn trong một file. File nhập tạo nháp chỉnh được trước khi ghi sổ.
 
