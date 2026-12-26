@@ -1,0 +1,65 @@
+# Kế Toán Thuế — bàn giao triển khai
+
+## Kiến trúc đã chọn
+
+Tích hợp Angular/Ionic hiện có, route `#/tax-accounting`, thay cho website Next.js độc lập vì người dùng yêu cầu thêm mục vào PioPio. Vercel và Supabase hiện có được giữ nguyên. Không có thay đổi DNS, tên miền, gói dịch vụ hoặc deploy production trong giai đoạn chuẩn bị này.
+
+Chỉ dùng chung Supabase Auth. Mỗi sổ có chủ sở hữu và thành viên `accountant` / `viewer` độc lập. Không dùng `shop_id`, không tham chiếu sản phẩm/khách hàng/đơn hàng/tồn kho/thu chi của POS, không tự nhập dữ liệu POS vào sổ thuế. Mọi danh mục phải được nhập riêng. Quyền xem và ghi được kiểm tra lại tại DB.
+
+## Bộ bảng riêng
+
+Migration: `supabase/migrations/202612260051_tax_accounting.sql`.
+
+- `tax_books`: sổ, thông tin đơn vị, cách tính giá vốn, cờ dữ liệu mẫu.
+- `tax_members`: phân quyền riêng.
+- `tax_catalog`: hàng hóa, kho, nhà cung cấp và khách hàng, phân biệt bằng `kind`. FK ghép với book ID ngăn dùng danh mục của sổ khác.
+- `tax_mappings`: gán tên chính xác theo nhà cung cấp, giữ dấu tiếng Việt.
+- `tax_documents`, `tax_lines`: chứng từ mua/bán và snapshot đơn vị/quy đổi/tên/số tiền.
+- `tax_lots`, `tax_allocations`: lô và phân bổ FIFO hoặc chọn tay.
+- `tax_payments`: phiếu thu/chi riêng, chống gửi lặp bằng nonce.
+- `tax_audit`: lịch sử tạo/sửa/gán/ghi/bỏ ghi/in/phân quyền/thanh toán/dọn mẫu.
+
+Các bảng bật RLS, `anon` không có quyền, `authenticated` chỉ SELECT qua RLS. Ghi dữ liệu qua RPC `tax_*` với kiểm tra quyền. Transaction khóa sổ trước khi ghi/bỏ ghi và thanh toán, ưu tiên tính đúng trước tối ưu thông lượng. Tiền tính bằng PostgreSQL numeric; số ở form gửi dưới dạng decimal/string, Intl chỉ dùng để hiển thị. Số lượng 3 chữ số thập phân, tiền 2, đơn giá vốn lô 8.
+
+Nháp không đổi kho/báo cáo. Ghi mua yêu cầu mapping đã xác nhận. Ghi bán kiểm tra lại lô hiện có và ngày nhập, rollback toàn bộ nếu thiếu. Bỏ ghi bán hoàn đúng lô. Bỏ ghi mua bị chặn nếu lô đang được phân bổ. Chứng từ đã có phiếu thu/chi bị chặn bỏ ghi để cần đối soát trước.
+
+## Sử dụng và dữ liệu mẫu
+
+1. Đăng nhập → Kế Toán Thuế → tạo sổ trống hoặc sổ mẫu riêng.
+2. Nhập Danh mục (kho/đối tác/hàng hóa), quy đổi theo mã. HT04/HT05 không chung tồn.
+3. Nhập gán tên nguồn ở Danh mục trước khi ghi sổ mua.
+4. Mua hàng → thêm → cất nháp hoặc ghi sổ.
+5. Bán hàng → thêm → FIFO mặc định; nhập JSON `[{"lot_id":"uuid","quantity":10}]` để chọn tay theo đơn vị gốc.
+6. Xuất bản in từ chứng từ bán đã ghi sổ; cửa sổ in trình duyệt cho lưu PDF. Payload khách là whitelist không có nguồn/giá vốn/phân bổ.
+7. Báo cáo lọc ngày, xuất CSV tương thích Excel. Tồn hiện tại và tồn theo kỳ được ghi nhãn riêng.
+
+Nút tạo mẫu tạo một **sổ mới** chứa A/B/C/D, HG1000/HT04/HT05, 2 mua + 1 bán theo fixture. Không tự seed sổ thật. Quy đổi HT04/HT05 có cờ tạm. Chủ sổ chỉ dọn được sổ có cờ `is_demo`; không có RPC dọn sổ thật. Lịch sử dọn mẫu vẫn được giữ.
+
+## PDF và Excel
+
+PDF.js chạy ở worker cùng origin, không bật XFA; giới hạn 10 MB / 30 trang. File gốc không upload, chưa có tính năng lưu bản gốc. Không có OCR. Bộ parser chắc chắn hiện hỗ trợ mẫu text trong gói có cột phân tách `|`; bố cục khác cần xem text và nhập/sửa tay. Bắt buộc xác nhận nhập; máy chủ đối chiếu tổng khi nhập tổng gốc.
+
+Excel/CSV hiện dùng mẫu cột: `Tên nguồn`, `Đơn vị`, `Số lượng`, `Đơn giá`, `Thuế suất`. Số theo định dạng máy, thuế ví dụ `0.08`. Tối đa 500 dòng. Chưa có wizard tự ánh xạ cột tùy ý hoặc import nhiều hóa đơn trong một file. File nhập tạo nháp chỉnh được trước khi ghi sổ.
+
+Hạch toán 156/1331/331/131/511/33311/632 là văn bản gợi ý demo sửa được. Chưa có sổ cái kép, kết nối cơ quan thuế, chữ ký số hay hóa đơn điện tử hợp lệ. Báo cáo GTGT là tổng hợp chứng từ, không phải tờ khai nộp cơ quan thuế.
+
+## Kiểm tra
+
+```sh
+npm run lint
+npm run test:ci
+npm run test:tax
+npm run build
+npm audit --audit-level=high
+```
+
+`qa/tax-accounting.test.mjs` chạy PostgreSQL PGlite độc lập, dùng đúng migration mới, kiểm tra RLS bằng role authenticated. Có bảng POS giả lập chứa số liệu sentinel để xác nhận không bị thay đổi. Fixture FIFO đúng 3.250.000, tồn 500 và hóa đơn 5.670.000. Kiểm tra vượt tồn, mapping lạ, chọn tay lỗi, unpost, snapshot quy đổi, thanh toán chống trùng, cross-book và viewer/stranger. `tax-utils.spec.ts` kiểm tra text mẫu, thiếu dữ liệu, HTML escaping và không lộ nguồn/giá vốn khi in.
+
+## Triển khai còn cần xác nhận
+
+- Đã đối chiếu URL cấu hình ứng dụng với dashboard: project `ndsrwpsdqmsbclverbpm`. Migration đã nạp trong SQL Editor nhưng **chưa chạy** vì Supabase yêu cầu xác nhận thao tác quản trị. Không dùng anon key để chạy DDL, không xin bí mật qua chat.
+- Tạo preview từ branch, đăng nhập để mở thử desktop/mobile, chạy đầy đủ mua → bán → bỏ ghi → in. Kiểm tra PDF thật của nhà cung cấp khi có file.
+- Xác nhận trước khi gộp production theo CODEX_PROMPT/DEPLOYMENT của gói bàn giao. Chưa dùng production như môi trường test.
+- Trước dùng thật: thông tin công ty/MST, quy đổi thực tế, phương pháp khấu trừ VAT, người được phân quyền, số dư đầu kỳ theo lô. Chưa tự suy ra các dữ liệu này từ POS.
+
+Phần mở rộng chưa thuộc lõi đã kiểm thử: wizard ánh xạ Excel, parser nhiều bố cục PDF thực tế, lưu file gốc, thao tác chọn tay lô bằng form thay JSON, thẻ kho dạng sổ in, biểu đồ theo tháng và báo cáo gom nhiều chiều nâng cao. Không coi các phần này là đã hoàn thành chỉ vì route/menu đã có.

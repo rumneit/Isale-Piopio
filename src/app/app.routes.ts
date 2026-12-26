@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard, guestGuard, permissionGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
+  { path: 'tax-accounting', loadComponent: () => import('./pages/tax-accounting/tax-accounting.page').then((m) => m.TaxAccountingPage), canActivate: [authGuard] },
   {
     path: 'login',
     loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage),

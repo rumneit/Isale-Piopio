@@ -50,6 +50,9 @@ jobs:
       - name: SQL integrity tests
         run: npm run test:integrity
 
+      - name: Isolated tax accounting invariants and RLS
+        run: npm run test:tax
+
       - name: Production build
         run: npm run build
 

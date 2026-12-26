@@ -251,6 +251,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     { title: 'Sổ tiền', icon: 'wallet-outline', path: '/money-account', permission: 'money' },
     { title: 'Công nợ', icon: 'document-text-outline', path: '/debt', permission: 'money' },
     { title: 'Báo cáo', icon: 'bar-chart-outline', path: '/report', permission: 'report' },
+    { title: 'Kế Toán Thuế', icon: 'book-outline', path: '/tax-accounting' },
     { title: 'Kiểm kho', icon: 'clipboard-outline', path: '/stock-check', permission: 'inventory' },
     { title: 'Lịch', icon: 'calendar-outline', path: '/calendar', permission: 'crm' },
     { title: 'Ghi chú', icon: 'book-outline', path: '/note', permission: 'crm' },
@@ -289,7 +290,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       title: 'Khách hàng & CRM',
       paths: ['/contact', '/crm', '/crm/deals', '/crm/forecast', '/crm/quota', '/crm/approvals', '/calendar', '/note', '/contact/filter-duplicate'],
     },
-    { title: 'Tài chính', paths: ['/money-account', '/debt', '/report'] },
+    { title: 'Tài chính', paths: ['/money-account', '/debt', '/report', '/tax-accounting'] },
     {
       title: 'Hệ thống',
       paths: ['/activity-log', '/permission', '/integrations', '/shipping-partners', '/custom-field', '/custom-table', '/cyberlotus-tax', '/external-api', '/config', '/help'],
