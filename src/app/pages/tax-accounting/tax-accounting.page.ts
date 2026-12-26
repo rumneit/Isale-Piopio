@@ -1,10 +1,11 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent } from '@ionic/angular';
 import { AuthService } from '../../core/services/auth.service';
 import { TaxAccountingService, TaxRow, TaxSnapshot } from '../../core/services/tax-accounting.service';
-import { normalizeTaxName, parseTaxInvoiceText, taxInvoiceHtml } from './tax-utils';
+import { formatTaxError, normalizeTaxName, parseTaxInvoiceText, taxInvoiceHtml } from './tax-utils';
 
 @Component({
   selector: 'app-tax-accounting',
@@ -14,6 +15,9 @@ import { normalizeTaxName, parseTaxInvoiceText, taxInvoiceHtml } from './tax-uti
 export class TaxAccountingPage implements OnInit {
   readonly api = inject(TaxAccountingService);
   readonly auth = inject(AuthService);
+  private readonly sanitizer = inject(DomSanitizer);
+  @ViewChild('invoiceFrame') invoiceFrame?: ElementRef<HTMLIFrameElement>;
+  invoicePreview: SafeHtml | null = null;
   readonly books = signal<TaxRow[]>([]);
   readonly bookId = signal('');
   readonly state = signal<TaxSnapshot>({ catalog: [], mappings: [], documents: [], lines: [], lots: [], allocations: [], audit: [], members: [] });
@@ -79,7 +83,7 @@ export class TaxAccountingPage implements OnInit {
   async run(action: () => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(true); this.error.set(''); this.message.set('');
-    try { await action(); } catch (e: any) { this.error.set(e?.message ?? 'Thao tác thất bại'); } finally { this.busy.set(false); }
+    try { await action(); } catch (e: any) { this.error.set(formatTaxError(e?.message ?? 'Thao tác thất bại')); } finally { this.busy.set(false); }
   }
   async loadBook(id: string) {
     this.editor = null;
@@ -158,16 +162,14 @@ export class TaxAccountingPage implements OnInit {
   }); }
   newPayment(d: TaxRow) { this.payment = { id: d.id, code: d['code'], amount: '', date: this.today(), nonce: crypto.randomUUID() }; }
   async invoice(d: TaxRow) {
-    const win = window.open('', '_blank');
-    if (!win) { this.error.set('Hãy cho phép mở bản in trong tab mới'); return; }
     await this.run(async () => {
-      try {
-        const payload = await this.api.rpc('tax_issue_invoice', { p_book: this.bookId(), p_id: d.id });
-        win.document.open(); win.document.write(taxInvoiceHtml(payload)); win.document.close();
-        this.state.update((s) => ({ ...s, documents: s.documents.map((v) => v.id === d.id ? { ...v, invoice_status: 'issued' } : v) }));
-      } catch (e) { win.close(); throw e; }
+      const payload = await this.api.rpc('tax_issue_invoice', { p_book: this.bookId(), p_id: d.id });
+      // Only our fixed, escaped customer whitelist renderer is trusted. No imported HTML.
+      this.invoicePreview = this.sanitizer.bypassSecurityTrustHtml(taxInvoiceHtml(payload));
+      this.state.update((s) => ({ ...s, documents: s.documents.map((v) => v.id === d.id ? { ...v, invoice_status: 'issued' } : v) }));
     });
   }
+  printInvoice() { this.invoiceFrame?.nativeElement.contentWindow?.print(); }
   parseText() {
     const parsed = parseTaxInvoiceText(this.importText);
     this.importWarning = parsed.warning; this.importTotal = parsed.total;

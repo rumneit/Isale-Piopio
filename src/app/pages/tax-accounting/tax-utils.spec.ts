@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeTaxName, parseTaxInvoiceText, taxInvoiceHtml } from './tax-utils';
+import { formatTaxError, normalizeTaxName, parseTaxInvoiceText, taxInvoiceHtml } from './tax-utils';
 
 const fixture = `CÔNG TY A
 HÓA ĐƠN BÁN HÀNG
@@ -13,6 +13,10 @@ Thuế suất GTGT: 8%
 Tiền thuế GTGT: 80.000
 Tổng tiền thanh toán: 1.080.000`;
 describe('Tax handoff fixtures', () => {
+  it('formats server decimal shortage in Vietnamese without misreading 1.000 as one thousand', () => {
+    expect(formatTaxError('thiếu 1.000 đơn vị gốc')).toBe('thiếu 1 đơn vị gốc');
+    expect(formatTaxError('thiếu 1234.500 đơn vị gốc')).toBe('thiếu 1.234,5 đơn vị gốc');
+  });
   it('TC04: parses the supplied purchase invoice without guessing product IDs', () => {
     const p = parseTaxInvoiceText(fixture);
     expect(p.invoice).toBe('HD-A-MAU-001'); expect(p.date).toBe('2026-12-26');
@@ -35,5 +39,6 @@ describe('Tax handoff fixtures', () => {
       lines: [{ code: 'HG1000', name: 'Hộp Giấy 1000ml<script>', unit: 'cái', quantity: 1500, price: 3500, total: 5670000, supplier: 'Công ty B' }] });
     for (const secret of ['Công ty A', 'Công ty B', '3.250.000', 'allocations', 'unit_cost', '<script>']) expect(html).not.toContain(secret);
     expect(html).toContain('5.670.000'); expect(html).toContain('&lt;script&gt;');
+    expect(html).not.toContain('onclick=');
   });
 });

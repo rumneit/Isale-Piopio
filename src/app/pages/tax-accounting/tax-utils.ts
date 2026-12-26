@@ -1,4 +1,8 @@
 export const normalizeTaxName = (name: string): string => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+export function formatTaxError(message: string): string {
+  return message.replace(/thiếu (-?\d+(?:\.\d+)?) đơn vị gốc/g, (_, value: string) =>
+    `thiếu ${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(Number(value))} đơn vị gốc`);
+}
 export function parseVietnameseNumber(text: string): string {
   const value = text.trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(value)) throw new Error(`Số không hợp lệ: ${text}`);
@@ -38,5 +42,5 @@ export function taxInvoiceHtml(invoice: any): string {
   ${(invoice.lines ?? []).map((l: any) => `<tr><td>${e(l.code)}</td><td>${e(l.name)}</td><td>${e(l.unit)}</td><td>${money(l.quantity)}</td><td>${money(l.price)}</td><td>${money(l.discount)}</td><td>${money(l.vat)}</td><td>${money(l.total)}</td></tr>`).join('')}</tbody></table>
   <p>Tiền hàng: ${money(invoice.subtotal)} ₫ · Thuế GTGT: ${money(invoice.vat)} ₫</p><h3>Tổng thanh toán: ${money(invoice.total)} ₫</h3>
   <footer>Khách hàng (ký, ghi rõ họ tên) <span style="float:right">Người bán hàng (ký, ghi rõ họ tên)</span></footer>
-  <p style="margin-top:60px">Bản in/gửi khách, không phải hóa đơn điện tử có mã cơ quan thuế.</p><button onclick="window.print()">In / Lưu PDF</button></body></html>`;
+  <p style="margin-top:60px">Bản in/gửi khách, không phải hóa đơn điện tử có mã cơ quan thuế.</p></body></html>`;
 }
