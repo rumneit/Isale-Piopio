@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, InjectionToken, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,6 +6,9 @@ import { IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent 
 import { AuthService } from '../../core/services/auth.service';
 import { TaxAccountingService, TaxRow, TaxSnapshot } from '../../core/services/tax-accounting.service';
 import { formatTaxError, normalizeTaxName, parseTaxInvoiceText, taxInvoiceHtml } from './tax-utils';
+import { readTaxPdf } from './tax-pdf';
+
+export const TAX_PDF_READER = new InjectionToken('TAX_PDF_READER', { providedIn: 'root', factory: () => readTaxPdf });
 
 @Component({
   selector: 'app-tax-accounting',
@@ -16,6 +19,7 @@ export class TaxAccountingPage implements OnInit {
   readonly api = inject(TaxAccountingService);
   readonly auth = inject(AuthService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly readPdf = inject(TAX_PDF_READER);
   @ViewChild('invoiceFrame') invoiceFrame?: ElementRef<HTMLIFrameElement>;
   invoicePreview: SafeHtml | null = null;
   readonly books = signal<TaxRow[]>([]);
@@ -43,6 +47,8 @@ export class TaxAccountingPage implements OnInit {
   importText = '';
   importTotal = '';
   importWarning = '';
+  importFileName = '';
+  importError = '';
   mapping: any = { supplier: '', source: '', product: '' };
   company: any = {};
   includeVat = false;
@@ -118,13 +124,14 @@ export class TaxAccountingPage implements OnInit {
   }); }
   blankLine() { return { product_id: '', source_name: '', unit: 'cái', quantity: '1', unit_price: '0', discount: '0', vat_rate: '0.08', manual_lots: [], manualText: '' }; }
   newDocument(kind: string) {
-    this.editorId = null; this.editorLines = [this.blankLine()]; this.confirmedImport = false; this.importTotal = ''; this.importWarning = ''; this.importText = '';
+    this.editorId = null; this.editorLines = [this.blankLine()]; this.resetImport();
     this.editor = { kind, code: `${kind === 'purchase' ? 'MH' : 'BH'}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, partner_id: '', warehouse_id: this.catalog('warehouse')[0]?.id ?? '',
       document_date: this.today(), invoice_no: '', note: '', source_type: 'manual', paid_total: '0',
       posting_notes: kind === 'purchase' ? 'Gợi ý demo: Nợ 156 / Nợ 1331 / Có 331' : 'Gợi ý demo: Nợ 131 / Có 511, 33311; Nợ 632 / Có 156' };
   }
   editDocument(d: TaxRow) {
-    this.editorId = d.id; this.editor = { ...d }; this.confirmedImport = true; this.importTotal = ''; this.importWarning = '';
+    this.resetImport(); this.editorId = d.id; this.editor = { ...d }; this.confirmedImport = true;
+    this.importTotal = d['source_type'] === 'manual' ? '' : String(d['total'] ?? '');
     this.editorLines = this.documentLines(d.id).map((l) => ({ ...l, manualText: l['manual_lots']?.length ? JSON.stringify(l['manual_lots']) : '' }));
   }
   selectProduct(line: any) { const p = this.product(line.product_id); if (p) { line.unit = p['data']?.base_unit ?? 'cái'; } }
@@ -137,7 +144,9 @@ export class TaxAccountingPage implements OnInit {
   }
   async saveDocument(post: boolean) {
     await this.run(async () => {
+      if (this.importError) throw new Error('File chưa đọc thành công. Chọn lại file hợp lệ trước khi cất chứng từ.');
       if (this.editor.source_type !== 'manual' && !this.confirmedImport) throw new Error('Cần xác nhận đã đối chiếu dữ liệu nhập với chứng từ gốc');
+      if (this.editor.source_type !== 'manual' && !/^\d+(?:\.\d{1,2})?$/.test(String(this.importTotal))) throw new Error('Nhập tổng thanh toán trên hóa đơn gốc để đối chiếu trước khi cất.');
       const lines = this.editorLines.map((l) => ({ ...l, manual_lots: l.manualText?.trim() ? JSON.parse(l.manualText) : [] }));
       if (this.editor.kind === 'purchase' && post) {
         for (const line of lines) {
@@ -170,41 +179,38 @@ export class TaxAccountingPage implements OnInit {
     });
   }
   printInvoice() { this.invoiceFrame?.nativeElement.contentWindow?.print(); }
+  resetImport() {
+    this.confirmedImport = false; this.importText = ''; this.importTotal = '';
+    this.importWarning = ''; this.importFileName = ''; this.importError = '';
+  }
   parseText() {
+    this.confirmedImport = false;
+    try {
     const parsed = parseTaxInvoiceText(this.importText);
     this.importWarning = parsed.warning; this.importTotal = parsed.total;
     this.editor.invoice_no = parsed.invoice;
-    if (parsed.date) this.editor.document_date = parsed.date;
+    this.editor.document_date = parsed.date || this.today();
     const supplier = this.catalog('supplier').find((s) => normalizeTaxName(s['name']) === normalizeTaxName(parsed.supplier));
     this.editor.partner_id = supplier?.id ?? ''; this.editor.source_type = 'pdf'; this.editorLines = parsed.lines.length ? parsed.lines : [this.blankLine()];
-    this.confirmedImport = false; this.matchNames();
+    this.importError = ''; this.matchNames();
+    } catch (e: any) { this.importError = e?.message ?? 'Không đọc được nội dung'; }
   }
   async importFile(event: Event) {
     const input = event.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
     if (!file) return;
     await this.run(async () => {
+      // A replacement file must never retain the preceding invoice's lines or confirmation.
+      this.resetImport(); this.importFileName = file.name;
+      this.editorLines = [this.blankLine()];
+      Object.assign(this.editor, { invoice_no: '', partner_id: '', document_date: this.today(), paid_total: '0', source_type: 'pdf' });
+      try {
       if (file.size > 10 * 1024 * 1024) throw new Error('Chỉ nhận file tối đa 10 MB');
       const ext = file.name.split('.').pop()?.toLowerCase();
       if (ext === 'txt') { this.importText = await file.text(); this.parseText(); }
       else if (ext === 'pdf') {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') throw new Error('File không phải PDF hợp lệ');
-        const pdfjs = await import('pdfjs-dist');
-        pdfjs.GlobalWorkerOptions.workerSrc = '/assets/pdf.worker.min.mjs';
-        const task = pdfjs.getDocument({ data: bytes, enableXfa: false });
-        const pdf = await task.promise;
-        try {
-          if (pdf.numPages > 30) throw new Error('Chỉ hỗ trợ PDF tối đa 30 trang');
-          const rows: string[] = [];
-          for (let p = 1; p <= pdf.numPages; p++) {
-            const page = await pdf.getPage(p); const content = await page.getTextContent(); let row = '';
-            for (const item of content.items) if ('str' in item) { row += item.str + ' '; if (item.hasEOL) { rows.push(row); row = ''; } }
-            if (row) rows.push(row);
-          }
-          this.importText = rows.join('\n');
-          if (!this.importText.trim()) { this.importWarning = 'PDF scan không có text. Chưa hỗ trợ OCR; hãy nhập/sửa tay và đối chiếu bản gốc.'; this.editor.source_type = 'pdf'; this.confirmedImport = false; }
-          else this.parseText();
-        } finally { await task.destroy(); }
+        this.importText = await this.readPdf(new Uint8Array(await file.arrayBuffer()));
+        if (!this.importText.trim()) this.importWarning = 'PDF scan không có text. Chưa hỗ trợ OCR; hãy nhập/sửa tay và đối chiếu bản gốc.';
+        else this.parseText();
       } else if (ext === 'xlsx' || ext === 'csv') {
         const XLSX = await import('xlsx'); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellFormula: false, cellHTML: false });
         const rows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[wb.SheetNames[0]], { raw: false });
@@ -214,6 +220,10 @@ export class TaxAccountingPage implements OnInit {
         this.editor.source_type = 'excel'; this.confirmedImport = false; this.matchNames();
         this.importWarning = 'Mẫu cột: Tên nguồn | Đơn vị | Số lượng | Đơn giá | Thuế suất (0.08). Kiểm tra từng dòng; nhập số máy, không dùng dấu phân cách hàng nghìn.';
       } else throw new Error('Chỉ nhận PDF, TXT, CSV hoặc XLSX');
+      } catch (e: any) {
+        this.importError = e?.message ?? 'Không đọc được file';
+        throw e;
+      }
     });
   }
   async settings() { await this.run(async () => {

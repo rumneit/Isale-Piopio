@@ -53,25 +53,27 @@
             </div>
             @if (editor.kind === 'purchase') {
               <details class="import-box"><summary>Nhập từ PDF / Excel / nội dung hóa đơn</summary><p>File tối đa 10 MB. File được đọc trên trình duyệt, chưa lưu file gốc lên máy chủ. OCR chưa hỗ trợ.</p><label>Chọn file<input type="file" accept=".pdf,.txt,.xlsx,.csv" (change)="importFile($event)" /></label>
-                <label>Nội dung text đã đọc<textarea [(ngModel)]="importText" rows="6"></textarea></label><button class="secondary" (click)="parseText()">Bóc text mẫu và xem trước</button>
+                @if (importFileName) {<p class="import-file" role="status">File đã chọn: <strong>{{ importFileName }}</strong></p>}
+                @if (importError) {<p class="notice danger" role="alert">{{ importError }}</p>}
+                <label>Nội dung text đã đọc<textarea [(ngModel)]="importText" (ngModelChange)="confirmedImport = false" rows="6"></textarea></label><button class="secondary" (click)="parseText()">Bóc text mẫu và xem trước</button>
                 <p>{{ importWarning }}</p><label>Tổng thanh toán trên hóa đơn gốc (bắt buộc đối chiếu)<input type="number" min="0" step="0.01" [(ngModel)]="importTotal" /></label><p>Máy chủ chặn cất nếu tổng các dòng không khớp tổng này.</p>
               </details>
             }
-            <div class="table-wrap"><table><thead><tr>@if (editor.kind === 'purchase') {<th>Tên trên hóa đơn mua</th>}<th>Mã nội bộ</th><th>Đơn vị</th><th>Số lượng</th><th>Đơn giá</th><th>Chiết khấu</th><th>Thuế suất</th>@if (editor.kind === 'sale') {<th>Chọn tay lô (tùy chọn)</th>}<th></th></tr></thead><tbody>
+            <div class="table-wrap line-editor"><table><thead><tr>@if (editor.kind === 'purchase') {<th>Tên trên hóa đơn mua</th>}<th>Mã nội bộ</th><th>Đơn vị</th><th>Số lượng</th><th>Đơn giá</th><th>Chiết khấu</th><th>Thuế suất</th>@if (editor.kind === 'sale') {<th>Chọn tay lô (tùy chọn)</th>}<th></th></tr></thead><tbody>
               @for (line of editorLines; track $index; let i = $index) {
-                <tr>@if (editor.kind === 'purchase') {<td><input [(ngModel)]="line.source_name" aria-label="Tên trên hóa đơn mua" (change)="matchNames()" /></td>}
-                  <td><select [(ngModel)]="line.product_id" (ngModelChange)="selectProduct(line)" aria-label="Mã hàng nội bộ"><option value="">Chưa gán — chọn tay</option>@for (p of catalog('product'); track p.id) {<option [value]="p.id">{{ p['code'] }} · {{ p['name'] }}</option>}</select></td>
-                  <td><input [(ngModel)]="line.unit" aria-label="Đơn vị" /></td><td><input type="number" step="0.001" min="0.001" [(ngModel)]="line.quantity" aria-label="Số lượng" /></td>
-                  <td><input type="number" step="0.01" min="0" [(ngModel)]="line.unit_price" aria-label="Đơn giá" /></td><td><input type="number" step="0.01" min="0" [(ngModel)]="line.discount" aria-label="Chiết khấu dòng" /></td>
-                  <td><select [(ngModel)]="line.vat_rate" aria-label="Thuế suất"><option value="">Chưa xác định</option><option value="0">0%</option><option value="0.05">5%</option><option value="0.08">8%</option><option value="0.1">10%</option></select></td>
-                  @if (editor.kind === 'sale') {<td><input [(ngModel)]="line.manualText" aria-label="Phân bổ lô thủ công JSON" placeholder='[ {"lot_id":"…","quantity":10} ]' /><small>Để trống = FIFO. Số lượng theo đơn vị gốc. ID lô xem ở Kho.</small></td>}
-                  <td><button class="secondary" (click)="editorLines.splice(i, 1)" [disabled]="editorLines.length === 1" aria-label="Bỏ dòng hàng">×</button></td>
+                <tr>@if (editor.kind === 'purchase') {<td class="wide" data-label="Tên trên hóa đơn mua"><input [(ngModel)]="line.source_name" aria-label="Tên trên hóa đơn mua" (change)="matchNames()" /></td>}
+                  <td class="wide" data-label="Mã nội bộ"><select [(ngModel)]="line.product_id" (ngModelChange)="selectProduct(line)" aria-label="Mã hàng nội bộ"><option value="">Chưa gán — chọn tay</option>@for (p of catalog('product'); track p.id) {<option [value]="p.id">{{ p['code'] }} · {{ p['name'] }}</option>}</select></td>
+                  <td data-label="Đơn vị"><input [(ngModel)]="line.unit" aria-label="Đơn vị" /></td><td data-label="Số lượng"><input type="number" inputmode="decimal" step="0.001" min="0.001" [(ngModel)]="line.quantity" aria-label="Số lượng" /></td>
+                  <td data-label="Đơn giá"><input type="number" inputmode="decimal" step="0.01" min="0" [(ngModel)]="line.unit_price" aria-label="Đơn giá" /></td><td data-label="Chiết khấu"><input type="number" inputmode="decimal" step="0.01" min="0" [(ngModel)]="line.discount" aria-label="Chiết khấu dòng" /></td>
+                  <td data-label="Thuế suất"><select [(ngModel)]="line.vat_rate" aria-label="Thuế suất"><option value="">Chưa xác định</option><option value="0">0%</option><option value="0.05">5%</option><option value="0.08">8%</option><option value="0.1">10%</option></select></td>
+                  @if (editor.kind === 'sale') {<td class="wide" data-label="Chọn tay lô (tùy chọn)"><input [(ngModel)]="line.manualText" aria-label="Phân bổ lô thủ công JSON" placeholder='[ {"lot_id":"…","quantity":10} ]' /><small>Để trống = FIFO. Số lượng theo đơn vị gốc. ID lô xem ở Kho.</small></td>}
+                  <td class="line-remove"><button class="secondary" (click)="editorLines.splice(i, 1)" [disabled]="editorLines.length === 1" aria-label="Bỏ dòng hàng">×</button></td>
                 </tr>
               }
             </tbody></table></div><button class="secondary" (click)="editorLines.push(blankLine())">+ Thêm dòng</button>
             @if (editor.source_type !== 'manual') {<label class="check"><input type="checkbox" [(ngModel)]="confirmedImport" /> Tôi đã đối chiếu mọi dòng, thuế và tổng với file gốc.</label>}
             <p>Nháp không đổi tồn. Ghi sổ mua cần tên nguồn đã gán ở Danh mục. Tiền và thuế được tính lại bằng decimal tại máy chủ.</p>
-            <div class="row-actions"><button class="secondary" (click)="saveDocument(false)">Cất nháp</button><button (click)="saveDocument(true)">Cất và ghi sổ</button></div></fieldset>
+            <div class="row-actions"><button class="secondary" (click)="saveDocument(false)" [disabled]="!!importError">Cất nháp</button><button (click)="saveDocument(true)" [disabled]="!!importError">Cất và ghi sổ</button></div></fieldset>
           </section>
         }
         <section class="panel"><h2>Chi tiết / Giá vốn nội bộ</h2><p>Phần này chỉ dùng nội bộ; không đưa vào hóa đơn khách.</p>@for (d of documents(section() === 'purchase' ? 'purchase' : 'sale'); track d.id) {<details><summary>{{ d['code'] }} · {{ name(d['partner_id']) }}</summary>@for (l of documentLines(d.id); track l.id) {<p>{{ l['internal_name'] || 'Chưa gán' }} · {{ money(l['quantity']) }} {{ l['unit'] }} → {{ money(l['base_quantity']) }} đơn vị gốc · Tiền hàng {{ money(l['subtotal']) }} · Thuế {{ money(l['vat']) }} · Tổng {{ money(l['total']) }}</p>@for (a of allocations(l.id); track a.id) {<small>Lô {{ a['lot_id'] }} · {{ money(a['quantity']) }} × {{ money(a['unit_cost']) }} · {{ a['method'] }}</small>}}</details>}</section>
