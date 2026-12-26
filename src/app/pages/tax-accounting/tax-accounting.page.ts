@@ -79,7 +79,7 @@ export class TaxAccountingPage implements OnInit {
   }
   documentLines(id: string) { return this.state().lines.filter((l) => l['document_id'] === id).sort((a, b) => a['sort_order'] - b['sort_order']); }
   allocations(line: string) { return this.state().allocations.filter((a) => a['line_id'] === line); }
-  async ngOnInit() { await this.run(async () => { this.books.set(await this.api.books()); if (this.books().length) await this.loadBook(this.books()[0].id); }); }
+  async ngOnInit() { await this.run(async () => { this.books.set(await this.api.books()); const initial = this.books().find((b) => !b['is_demo']) ?? this.books()[0]; if (initial) await this.loadBook(initial.id); }); }
   async run(action: () => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(true); this.error.set(''); this.message.set('');

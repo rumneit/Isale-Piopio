@@ -6,6 +6,16 @@ Tích hợp Angular/Ionic hiện có, route `#/tax-accounting`, thay cho website
 
 Chỉ dùng chung Supabase Auth. Mỗi sổ có chủ sở hữu và thành viên `accountant` / `viewer` độc lập. Không dùng `shop_id`, không tham chiếu sản phẩm/khách hàng/đơn hàng/tồn kho/thu chi của POS, không tự nhập dữ liệu POS vào sổ thuế. Mọi danh mục phải được nhập riêng. Quyền xem và ghi được kiểm tra lại tại DB.
 
+## Kiểm thử preview và xác nhận phát hành
+
+Người dùng đã đăng nhập preview và xác nhận đưa tính năng lên website chính sau kiểm tra. Các màn Tổng quan, Mua, Bán, Hóa đơn, Kho, Danh mục, Báo cáo, Cài đặt đều đã mở thực tế. Sổ mẫu được tạo riêng và giữ nhãn MẪU; ưu tiên sổ không phải mẫu khi mở ứng dụng.
+
+Đã thử trên UI: seed FIFO đúng số liệu gói; bỏ ghi bán hoàn tồn; bán vượt tồn bị chặn rồi sửa và ghi lại thành công; bỏ ghi mua có lô đã xuất bị chặn; bóc text mẫu tự gán HG1000, thiếu xác nhận nhập bị chặn, cất nháp không đổi tồn, ghi mua thêm 500 rồi bỏ ghi hoàn đúng; ghi thu mẫu 10.000 giảm công nợ đúng và không đổi tồn; chứng từ đã thu tiền không cho bỏ ghi. Bản in được xem trực tiếp trong iframe không chạy script, có nút in/đóng ngoài frame; đã kiểm tra nội dung không có nguồn hàng hoặc giá vốn.
+
+Đối chiếu POS trước và sau toàn bộ các thao tác mẫu: 133 sản phẩm, 165 đơn hàng, 121 khách hàng, 156 giao dịch, 2 ví; tổng tồn, giá trị, tổng đơn, dư nợ và tổng giao dịch đều giữ nguyên.
+
+Kiểm tra hình ảnh tại khung thực tế 639px và 1280px; trang không tràn ngang, bảng/menu cuộn trong khung. Công cụ không áp dụng được override 390px, nên chưa coi đây là kiểm thử trên điện thoại thật. Bước file chooser PDF qua tự động hóa bị gián đoạn; không coi upload PDF end-to-end là đã đạt. PDF.js đã đọc được PDF thực được tạo bởi `qa/create-tax-smoke-pdf.mjs`; parser text mẫu và chống lộ thông tin có unit test. Chưa có PDF thật của nhà cung cấp để đối chiếu nhiều bố cục.
+
 ## Bộ bảng riêng
 
 Migration: `supabase/migrations/202612260051_tax_accounting.sql`.
@@ -30,7 +40,7 @@ Nháp không đổi kho/báo cáo. Ghi mua yêu cầu mapping đã xác nhận. 
 3. Nhập gán tên nguồn ở Danh mục trước khi ghi sổ mua.
 4. Mua hàng → thêm → cất nháp hoặc ghi sổ.
 5. Bán hàng → thêm → FIFO mặc định; nhập JSON `[{"lot_id":"uuid","quantity":10}]` để chọn tay theo đơn vị gốc.
-6. Xuất bản in từ chứng từ bán đã ghi sổ; cửa sổ in trình duyệt cho lưu PDF. Payload khách là whitelist không có nguồn/giá vốn/phân bổ.
+6. Xuất bản in từ chứng từ bán đã ghi sổ; xem trước ngay trong ứng dụng, nút in mở hộp in trình duyệt để lưu PDF. Payload khách là whitelist không có nguồn/giá vốn/phân bổ.
 7. Báo cáo lọc ngày, xuất CSV tương thích Excel. Tồn hiện tại và tồn theo kỳ được ghi nhãn riêng.
 
 Nút tạo mẫu tạo một **sổ mới** chứa A/B/C/D, HG1000/HT04/HT05, 2 mua + 1 bán theo fixture. Không tự seed sổ thật. Quy đổi HT04/HT05 có cờ tạm. Chủ sổ chỉ dọn được sổ có cờ `is_demo`; không có RPC dọn sổ thật. Lịch sử dọn mẫu vẫn được giữ.
@@ -75,8 +85,8 @@ Migration được chạy thủ công qua SQL Editor, không tự ghi nhận và
 ## Triển khai còn cần xác nhận
 
 - Database đã sẵn sàng; không dùng anon key để chạy DDL, không xin bí mật qua chat.
-- Tạo preview từ branch, đăng nhập để mở thử desktop/mobile, chạy đầy đủ mua → bán → bỏ ghi → in. Kiểm tra PDF thật của nhà cung cấp khi có file.
-- Xác nhận trước khi gộp production theo CODEX_PROMPT/DEPLOYMENT của gói bàn giao. Chưa dùng production như môi trường test.
+- Preview đã được người dùng đăng nhập, các luồng lõi đã mở thử như mục kiểm thử ở trên. Tiếp tục kiểm tra PDF thật của nhà cung cấp và điện thoại thật khi có điều kiện.
+- Người dùng đã xác nhận gộp production sau kiểm tra. Không dùng sổ bán hàng/tồn kho POS như dữ liệu test.
 - Trước dùng thật: thông tin công ty/MST, quy đổi thực tế, phương pháp khấu trừ VAT, người được phân quyền, số dư đầu kỳ theo lô. Chưa tự suy ra các dữ liệu này từ POS.
 
 Phần mở rộng chưa thuộc lõi đã kiểm thử: wizard ánh xạ Excel, parser nhiều bố cục PDF thực tế, lưu file gốc, thao tác chọn tay lô bằng form thay JSON, thẻ kho dạng sổ in, biểu đồ theo tháng và báo cáo gom nhiều chiều nâng cao. Không coi các phần này là đã hoàn thành chỉ vì route/menu đã có.
