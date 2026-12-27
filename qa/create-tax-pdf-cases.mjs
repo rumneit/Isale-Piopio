@@ -33,8 +33,37 @@ Tiền thuế GTGT: 80.000
 Tổng tiền thanh toán: 1.080.000`;
 const hex = (line) => [...line].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
 pdfFile('invoice-text.pdf', ['BT /F1 10 Tf 30 790 Td 24 TL\n' + text.split('\n').map((line, i) => `${i ? 'T* ' : ''}<${hex(line)}> Tj`).join('\n') + '\nET']);
+const textStream = (value) => 'BT /F1 7 Tf 20 790 Td 20 TL\n' + value.split('\n').map((line, i) => `${i ? 'T* ' : ''}<${hex(line)}> Tj`).join('\n') + '\nET';
+pdfFile('invoice-english.pdf', [textStream(`Seller: QA Supplier
+Invoice No: QA-EN-001
+Invoice Date: 2026-12-27
+Currency: VND
+No. | Item Code | Description | Quantity | Unit | Unit Price | Discount | VAT Rate | Amount
+1 | A01 | QA product A | 2 | Box | 1,200.00 | 100.00 | 8% | 2,300.00
+Subtotal: 2,300.00
+Tax Amount: 184.00
+Grand Total: 2,484.00`)]);
+pdfFile('invoice-multi-tax.pdf', [textStream(`CÔNG TY MẪU
+Số hóa đơn: QA-VAT-001
+Ngày lập: 27/12/2026
+STT | Mã hàng | Tên sản phẩm | Số lượng | Đơn vị | Đơn giá | Chiết khấu | Thuế suất | Thành tiền
+1 | A | Hàng A | 2 | Thùng | 1.000 | 100 | 8% | 1.900
+2 | B | Hàng B | 1,5 | Hộp | 2.000 | 0 | 10% | 3.000
+Cộng tiền hàng: 4.900
+Tiền thuế GTGT: 452
+Tổng tiền thanh toán: 5.352`)]);
+pdfFile('invoice-missing-row.pdf', [textStream(`CÔNG TY MẪU
+Số hóa đơn: QA-MISSING-001
+Ngày lập: 27/12/2026
+Thuế suất GTGT: 8%
+STT | Tên sản phẩm | Đơn vị | Số lượng | Đơn giá | Thành tiền
+1 | Hàng A | Hộp | 1 | 1.000 | 1.000
+3 | Hàng C | Hộp | 1 | 1.000 | 1.000
+Cộng tiền hàng: 3.000
+Tiền thuế GTGT: 240
+Tổng tiền thanh toán: 3.240`)]);
 pdfFile('no-text.pdf', ['']);
 pdfFile('too-many-pages.pdf', Array(31).fill(''));
 writeFileSync(join(directory, 'not-a-pdf.pdf'), 'Not a valid PDF');
 writeFileSync(join(directory, 'broken.pdf'), '%PDF-1.4\nbroken content');
-console.log(`Created five synthetic PDF cases in ${directory}`);
+console.log(`Created eight synthetic PDF cases in ${directory}`);

@@ -1,3 +1,5 @@
+import { taxPdfTextRows } from './tax-pdf-layout';
+
 /** Read locally only. Loading failures and page failures must both release the worker. */
 export async function readTaxPdf(bytes: Uint8Array, loadPdfJs = () => import('pdfjs-dist')): Promise<string> {
   if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') throw new Error('File không phải PDF hợp lệ');
@@ -9,24 +11,19 @@ export async function readTaxPdf(bytes: Uint8Array, loadPdfJs = () => import('pd
   try {
     const pdf = await task.promise;
     if (pdf.numPages > 30) throw new Error('Chỉ hỗ trợ PDF tối đa 30 trang');
-    const rows: string[] = [];
+    const pages: string[] = [];
     let length = 0;
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
       try {
         const content = await page.getTextContent();
-        let row = '';
-        for (const item of content.items) {
-          if (!('str' in item)) continue;
-          length += item.str.length + 1;
-          if (length > 500_000) throw new Error('PDF có quá nhiều nội dung. Hãy tách thành file nhỏ hơn.');
-          row += item.str + ' ';
-          if (item.hasEOL) { rows.push(row.trimEnd()); row = ''; }
-        }
-        if (row) rows.push(row.trimEnd());
+        const text = taxPdfTextRows(content.items).join('\n');
+        length += text.length;
+        if (length > 500_000) throw new Error('PDF có quá nhiều nội dung. Hãy tách thành file nhỏ hơn.');
+        pages.push(text);
       } finally { page.cleanup(); }
     }
-    return rows.join('\n');
+    return pages.some((p) => p.trim()) ? pages.map((p, i) => p || `[Trang ${i + 1} không có lớp chữ]`).join('\n\f\n') : '';
   } catch (e: any) {
     if (e?.name === 'PasswordException') throw new Error('PDF có mật khẩu. Hãy chọn bản PDF không khóa để đọc nội dung.');
     if (e?.name === 'InvalidPDFException') throw new Error('PDF bị hỏng hoặc không hợp lệ. Hãy kiểm tra lại file gốc.');

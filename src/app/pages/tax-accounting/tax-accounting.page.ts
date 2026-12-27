@@ -7,6 +7,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { TaxAccountingService, TaxRow, TaxSnapshot } from '../../core/services/tax-accounting.service';
 import { formatTaxError, normalizeTaxName, parseTaxInvoiceText, taxInvoiceHtml } from './tax-utils';
 import { readTaxPdf } from './tax-pdf';
+import { reviewTaxImport } from './tax-import-review';
 
 export const TAX_PDF_READER = new InjectionToken('TAX_PDF_READER', { providedIn: 'root', factory: () => readTaxPdf });
 
@@ -55,6 +56,9 @@ export class TaxAccountingPage implements OnInit {
   importTaxCode = '';
   importSubtotal = '';
   importVat = '';
+  importIssues: string[] = [];
+  importNumberStyle: 'auto' | 'vi' | 'en' = 'auto';
+  detectedNumberStyle = 'vi';
   mapping: any = { supplier: '', source: '', product: '' };
   company: any = {};
   includeVat = false;
@@ -135,6 +139,9 @@ export class TaxAccountingPage implements OnInit {
     await this.loadBook(this.bookId()); this.message.set('Đã ghi nhớ tên nguồn. Các chứng từ cũ giữ nguyên ảnh chụp dữ liệu.');
   }); }
   blankLine() { return { product_id: '', source_name: '', unit: 'cái', quantity: '1', unit_price: '0', discount: '0', vat_rate: '0.08', manual_lots: [], manualText: '' }; }
+  emptyImportLine() { return { ...this.blankLine(), unit: '', quantity: '', unit_price: '', vat_rate: '', source_amount: '' }; }
+  customVat(line: any) { return !['', '0', '0.05', '0.08', '0.1'].includes(String(line.vat_rate)); }
+  vatPercent(line: any) { return this.money(Number(line.vat_rate) * 100); }
   newDocument(kind: string) {
     this.editorId = null; this.editorLines = [this.blankLine()]; this.resetImport();
     this.editor = { kind, code: `${kind === 'purchase' ? 'MH' : 'BH'}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, partner_id: '', warehouse_id: this.catalog('warehouse')[0]?.id ?? '',
@@ -146,7 +153,7 @@ export class TaxAccountingPage implements OnInit {
     this.resetImport(); this.editorId = d.id; this.editor = { ...d }; this.confirmedImport = true;
     this.importTotal = d['source_type'] === 'manual' ? '' : String(d['total'] ?? '');
     if (d['source_type'] !== 'manual') { this.importSubtotal = String(d['subtotal'] ?? ''); this.importVat = String(d['vat_total'] ?? ''); }
-    this.editorLines = this.documentLines(d.id).map((l) => ({ ...l, manualText: l['manual_lots']?.length ? JSON.stringify(l['manual_lots']) : '' }));
+    this.editorLines = this.documentLines(d.id).map((l) => ({ ...l, product_id: l['product_id'] ?? '', ...(d['source_type'] !== 'manual' ? { source_amount: String(l['subtotal']) } : {}), manualText: l['manual_lots']?.length ? JSON.stringify(l['manual_lots']) : '' }));
     this.reveal('editor');
   }
   selectProduct(line: any) { const p = this.product(line.product_id); if (p && !line.source_name) { line.unit = p['data']?.base_unit ?? 'cái'; } }
@@ -162,6 +169,13 @@ export class TaxAccountingPage implements OnInit {
       if (this.importError) throw new Error('File chưa đọc thành công. Chọn lại file hợp lệ trước khi cất chứng từ.');
       if (this.editor.source_type !== 'manual' && !this.confirmedImport) throw new Error('Cần xác nhận đã đối chiếu dữ liệu nhập với chứng từ gốc');
       if (this.editor.source_type !== 'manual' && !/^\d+(?:\.\d{1,2})?$/.test(String(this.importTotal))) throw new Error('Nhập tổng thanh toán trên hóa đơn gốc để đối chiếu trước khi cất.');
+      if (this.editor.kind === 'purchase' && this.editor.source_type !== 'manual') {
+        const checks = reviewTaxImport(this.editorLines, { subtotal: this.importSubtotal, vat: this.importVat, total: this.importTotal });
+        if (!this.editor.invoice_no?.trim()) checks.unshift('Nhập số hóa đơn theo file gốc.');
+        if (!this.editor.document_date || Number.isNaN(Date.parse(this.editor.document_date))) checks.unshift('Nhập ngày hóa đơn hợp lệ.');
+        if (!this.editor.partner_id && !this.importSupplier) checks.unshift('Chọn nhà cung cấp theo hóa đơn gốc.');
+        if (checks.length) { this.importIssues = checks; throw new Error(checks[0]); }
+      }
       if (this.editor.kind === 'purchase' && this.editorLines.some((l) => !String(l.source_name ?? '').trim() || Number(l.quantity) <= 0)) throw new Error('Điền tên sản phẩm và số lượng cho từng dòng trước khi lưu.');
       if (this.editor.kind === 'purchase') await this.prepareImportCatalog();
       const lines = this.editorLines.map((l) => ({ ...l, manual_lots: l.manualText?.trim() ? JSON.parse(l.manualText) : [] }));
@@ -224,19 +238,21 @@ export class TaxAccountingPage implements OnInit {
     this.confirmedImport = false; this.importText = ''; this.importTotal = '';
     this.importWarning = ''; this.importFileName = ''; this.importError = '';
     this.importSupplier = ''; this.importTaxCode = ''; this.importSubtotal = ''; this.importVat = '';
+    this.importIssues = []; this.importNumberStyle = 'auto'; this.detectedNumberStyle = 'vi';
   }
   parseText() {
     this.confirmedImport = false;
     try {
-    const parsed = parseTaxInvoiceText(this.importText);
+    const parsed = parseTaxInvoiceText(this.importText, this.importNumberStyle === 'auto' ? undefined : this.importNumberStyle);
     this.importWarning = parsed.warning; this.importTotal = parsed.total;
     this.importSupplier = parsed.supplier; this.importTaxCode = parsed.taxCode;
     this.importSubtotal = parsed.subtotal; this.importVat = parsed.vat;
+    this.importIssues = parsed.issues; this.detectedNumberStyle = parsed.numberStyle;
     this.editor.invoice_no = parsed.invoice;
-    this.editor.document_date = parsed.date || this.today();
+    this.editor.document_date = parsed.date;
     const supplier = this.catalog('supplier').find((s) => normalizeTaxName(s['name']) === normalizeTaxName(parsed.supplier));
-    this.editor.partner_id = supplier?.id ?? ''; this.editor.source_type = 'pdf'; this.editorLines = parsed.lines.length ? parsed.lines : [this.blankLine()];
-    this.importError = ''; this.matchNames();
+    this.editor.partner_id = supplier?.id ?? ''; this.editor.source_type = 'pdf'; this.editorLines = parsed.lines.length ? parsed.lines : [this.emptyImportLine()];
+    this.importError = parsed.multipleInvoices ? 'PDF có nhiều hóa đơn. Hãy tách từng hóa đơn trước khi lưu để tránh gộp nhầm.' : parsed.currency && parsed.currency !== 'VND' ? `Hóa đơn ghi ${parsed.currency}; chưa thể tự quy đổi sang sổ VND. Không lưu số ngoại tệ như tiền đồng.` : ''; this.matchNames();
     if (parsed.lines.length) this.reveal('items');
     } catch (e: any) { this.importError = e?.message ?? 'Không đọc được nội dung'; }
   }
@@ -246,7 +262,7 @@ export class TaxAccountingPage implements OnInit {
     await this.run(async () => {
       // A replacement file must never retain the preceding invoice's lines or confirmation.
       this.resetImport(); this.importFileName = file.name;
-      this.editorLines = [this.blankLine()];
+      this.editorLines = [this.emptyImportLine()];
       Object.assign(this.editor, { invoice_no: '', partner_id: '', document_date: this.today(), paid_total: '0', source_type: 'pdf' });
       try {
       if (file.size > 10 * 1024 * 1024) throw new Error('Chỉ nhận file tối đa 10 MB');

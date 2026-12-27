@@ -12,7 +12,7 @@ describe('Local tax PDF reader', () => {
   it('keeps text rows and pages in order, ignores marked-content objects, releases resources', async () => {
     const pages = [page([{ str: 'Công ty A', hasEOL: true }, { type: 'beginMarkedContent' }, { str: '1 | Hộp | cái', hasEOL: false }]), page([{ str: 'Tổng: 100', hasEOL: true }])];
     mocks.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 2, getPage: (p: number) => pages[p - 1] }), destroy });
-    expect(await read(bytes())).toBe('Công ty A\n1 | Hộp | cái\nTổng: 100');
+    expect(await read(bytes())).toBe('Công ty A\n1 | Hộp | cái\n\f\nTổng: 100');
     expect(mocks.options.workerSrc).toBe('/assets/pdf.worker.min.mjs');
     expect(destroy).toHaveBeenCalledOnce();
     pages.forEach((p) => expect(p.cleanup).toHaveBeenCalledOnce());
@@ -21,6 +21,11 @@ describe('Local tax PDF reader', () => {
     const scan = page([]);
     mocks.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 1, getPage: () => scan }), destroy });
     expect(await read(bytes())).toBe(''); expect(destroy).toHaveBeenCalledOnce();
+  });
+  it('marks an unreadable page inside a mixed PDF rather than silently dropping it', async () => {
+    const pages = [page([{ str: 'Hóa đơn', hasEOL: true }]), page([])];
+    mocks.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 2, getPage: (p: number) => pages[p - 1] }), destroy });
+    expect(await read(bytes())).toContain('[Trang 2 không có lớp chữ]');
   });
   it('destroys failed loads and explains password protected files', async () => {
     mocks.getDocument.mockReturnValue({ promise: Promise.reject(Object.assign(new Error('Password required'), { name: 'PasswordException' })), destroy });

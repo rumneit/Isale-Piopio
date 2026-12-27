@@ -51,6 +51,14 @@ Nút tạo mẫu tạo một **sổ mới** chứa A/B/C/D, HG1000/HT04/HT05, 2 
 
 ### Giao diện hóa đơn đơn giản
 
+### Mở rộng nhiều mẫu PDF có chữ
+
+PDF.js tái dựng các dòng ngang theo tọa độ, giữ khoảng cách cột và ranh giới trang, thay vì mặc định thứ tự object là thứ tự đọc. Thiếu dữ liệu tọa độ/chữ xoay thì giữ cách đọc an toàn hiện có; trang không có chữ trong tài liệu hỗn hợp được đánh dấu. Parser nhận diện cột theo nhãn Việt/Anh để đọc bảng đổi thứ tự cột, mã hàng, chiết khấu số tiền/phần trăm và thuế suất từng dòng. Định dạng số tự nhận diện hoặc chọn rõ `1.234,56` / `1,234.56` để xử lý trường hợp mơ hồ.
+
+Các điểm chưa chắc được liệt kê cụ thể: thiếu/lặp số thứ tự, dòng chưa tách được, thiếu ngày/số hóa đơn/đơn vị/thuế, số tổng không khớp, trang không có chữ. Trước bất kỳ ghi dữ liệu nào, UI đối chiếu từng thành tiền nguồn với số lượng × đơn giá − chiết khấu và tổng các dòng với bộ tổng gốc. PDF có nhiều số hóa đơn hoặc ghi rõ ngoại tệ bị chặn để tránh gộp nhầm/ghi ngoại tệ như VND. Không điền mặc định số lượng1/đơn vị/thuế khi không nhận diện được. Số lượng quá3 số lẻ, đơn giá/chiết khấu quá2 số lẻ có nghĩa được báo cần xử lý thay vì âm thầm làm tròn theo giới hạn DB hiện có.
+
+Đã có kiểm tra hồi quy nhiều bố cục tổng hợp và kiểm tra lại PDF thật hiện có. Đây chưa phải bảo đảm đọc đúng mọi mẫu: tên xuống dòng, bảng lệch/thiếu header, bản scan, chữ xoay và những nhà cung cấp chưa có mẫu thật vẫn cần kiểm tra. `qa/check-local-tax-pdf.mjs <path>` đọc cục bộ để thử một PDF, không gửi file ra ngoài; dữ liệu PDF thật không nằm trong Git. Cần thêm PDF đại diện từ các nhà cung cấp thực tế để mở rộng bộ kiểm thử và đo độ bao phủ. Không đổi migration, bảng, RPC hay dữ liệu POS trong đợt mở rộng parser này.
+
 Theo yêu cầu vận hành, giao diện không hiển thị lãi/lỗ hoặc giá vốn. Tổng quan tập trung số hóa đơn và mã hàng đang còn; hóa đơn đã lưu hiển thị ngay từng tên hàng, đơn vị, số lượng, đơn giá và thành tiền. Mục Hóa đơn mua/Hóa đơn bán thay cho tên gọi chứng từ và tab bản in trùng lặp. Thêm sổ, chữ thô PDF, thanh toán và nguồn nhập được thu gọn. Logic số lượng/lô hiện có vẫn hoạt động trong tax_*.
 
 Bộ nhận diện hỗ trợ cả mẫu phân tách `|` và bảng PDF song ngữ có các cột cách nhau bằng nhiều khoảng trắng. Đọc số hóa đơn, ngày/tháng/năm, nhà cung cấp, MST, tên hàng, đơn vị, số lượng, đơn giá và bộ tổng tiền tách rời nếu tự đối chiếu được. Không đoán mã nội bộ hoặc quy đổi đơn vị. Chọn PDF chỉ điền biểu mẫu, không ghi dữ liệu. Khi người dùng lưu, nhà cung cấp từ PDF và kho mặc định còn thiếu có thể được tạo trong danh mục riêng của sổ; giao diện thông báo trước việc này. Hóa đơn mua nháp được giữ tên nguồn ngay cả khi chưa gán mã hàng.
