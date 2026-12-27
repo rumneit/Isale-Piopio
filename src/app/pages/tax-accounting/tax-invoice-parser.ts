@@ -6,12 +6,12 @@ export function parseTaxInvoiceText(text: string, selectedStyle?: InvoiceNumberS
   text = text.normalize('NFC').replace(/\u00a0/g, ' ').replace(/[\u200b\ufeff]/g, '');
   const rows = text.split(/\r?\n|\f/).map((v) => v.trim()).filter(Boolean);
   const style = selectedStyle ?? invoiceNumberStyle(text);
-  const invoiceNumbers = [...text.matchAll(/(?:^|\n|\t)(?:Số hóa đơn(?:\s*\([^)]*\))?|Số\s*\(\s*No\.?\s*\)|Số(?=\s*:)|Invoice\s*(?:No\.?|Number))\s*:?\s*([A-Z0-9/-]*\d[A-Z0-9/-]*)/gim)].map((m) => m[1]);
+  const invoiceNumbers = [...text.matchAll(/(?:^|\n|\t)(?:Số (?:hóa|hoá) đơn(?:\s*\([^)]*\))?|Số\s*\(\s*No\.?\s*\)|Số(?=\s*:)|Invoice\s*(?:No\.?|Number))\s*:?\s*([A-Z0-9/_.-]*\d[A-Z0-9/_.-]*)/gim)].map((m) => m[1]);
   const uniqueInvoices = [...new Set(invoiceNumbers)];
   const invoice = uniqueInvoices[0] ?? '';
   const currency = text.match(/(?:Đơn vị tiền tệ|Loại tiền|Currency)\s*(?:\([^)]*\))?\s*[:\t]\s*([A-ZĐ]{3})/i)?.[1]?.toUpperCase().replace('VNĐ', 'VND') ?? '';
   const serial = text.match(/Ký hiệu\s*(?:\([^)]*\))?\s*:\s*([^\r\n]+)/i)?.[1]?.trim() ?? '';
-  const simpleDate = text.match(/(?:Ngày hóa đơn|Ngày lập|Invoice\s*Date)\s*(?:\([^)]*\))?\s*:?\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})/i);
+  const simpleDate = text.match(/(?:Ngày(?: (?:hóa|hoá) đơn| lập)?|Invoice\s*Date)\s*(?:\([^)]*\))?\s*:?\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})/i);
   const bilingualDate = text.match(/Ngày\s*(?:\(Date\))?\s*:?[ \t]*(\d{1,2})\s+Tháng\s*(?:\(Month\))?\s*:?[ \t]*(\d{1,2})\s+Năm\s*(?:\(Year\))?\s*:?[ \t]*(\d{4})/i);
   const isoDate = text.match(/(?:Ngày hóa đơn|Ngày lập|Invoice\s*Date)\s*(?:\([^)]*\))?\s*:?\s*(\d{4})-(\d{2})-(\d{2})/i);
   const dateMatch = simpleDate ?? bilingualDate ?? (isoDate ? [isoDate[0], isoDate[3], isoDate[2], isoDate[1]] : null);

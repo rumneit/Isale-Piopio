@@ -105,4 +105,7 @@ Grand Total: 1,620.00`;
     const result = parseTaxInvoiceText(bilingualInvoice.normalize('NFD').replace('GTGT', 'GT\u200bGT'));
     expect(result.invoice).toBe('QA-00001'); expect(result.lines[0].source_name).toBe('Hàng giấy mẫu màu vàng'); expect(result.issues).toEqual([]);
   });
+  it('reads common alternate invoice labels and a numeric day/month/year date', () => {
+    expect(parseTaxInvoiceText('Số hoá đơn: HD_2026.01\nNgày: 27/12/2026')).toMatchObject({ invoice: 'HD_2026.01', date: '2026-12-27' });
+  });
 });
