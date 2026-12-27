@@ -29,7 +29,7 @@ describe('Tax handoff fixtures', () => {
     expect(normalizeTaxName('HT04')).not.toBe(normalizeTaxName('HT05'));
   });
   it('TC12: flags missing/scan invoice data without inventing lines', () => {
-    const p = parseTaxInvoiceText(''); expect(p.lines).toEqual([]); expect(p.warning).toContain('Thiếu');
+    const p = parseTaxInvoiceText(''); expect(p.lines).toEqual([]); expect(p.warning).toContain('chưa nhận diện');
     expect(parseTaxInvoiceText('Hóa đơn không rõ').lines).toEqual([]);
   });
   it('TC03: renders only the customer whitelist, escapes HTML and never prints costs', () => {

@@ -3,29 +3,7 @@ export function formatTaxError(message: string): string {
   return message.replace(/thiếu (-?\d+(?:\.\d+)?) đơn vị gốc/g, (_, value: string) =>
     `thiếu ${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(Number(value))} đơn vị gốc`);
 }
-export function parseVietnameseNumber(text: string): string {
-  const value = text.trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(value)) throw new Error(`Số không hợp lệ: ${text}`);
-  return value;
-}
-/** Narrow, deterministic fixture parser. Unknown invoice layouts need manual review. */
-export function parseTaxInvoiceText(text: string) {
-  const rows = text.split(/\r?\n/).map((v) => v.trim()).filter(Boolean);
-  const invoice = text.match(/Số hóa đơn:\s*([^\r\n]+)/i)?.[1]?.trim() ?? '';
-  const date = text.match(/Ngày hóa đơn:\s*(\d{2})\/(\d{2})\/(\d{4})/i);
-  const rate = text.match(/Thuế suất GTGT:\s*(\d+(?:[,.]\d+)?)%/i)?.[1] ?? '';
-  const lines = rows.filter((v) => /^\d+\s*\|/.test(v)).map((v) => {
-    const cells = v.split('|').map((c) => c.trim());
-    if (cells.length !== 6) throw new Error('Định dạng dòng PDF chưa hỗ trợ; vui lòng nhập tay');
-    return { source_name: cells[1], unit: cells[2], quantity: parseVietnameseNumber(cells[3]),
-      unit_price: parseVietnameseNumber(cells[4]), discount: '0', vat_rate: rate ? String(Number(rate.replace(',', '.')) / 100) : '',
-      product_id: '', manual_lots: [] };
-  });
-  const totalText = text.match(/Tổng tiền thanh toán:\s*([^\r\n]+)/i)?.[1];
-  return { supplier: rows[0] ?? '', invoice, date: date ? `${date[3]}-${date[2]}-${date[1]}` : '',
-    total: totalText ? parseVietnameseNumber(totalText) : '', lines,
-    warning: !lines.length || !invoice || !date || !rate ? 'Thiếu dữ liệu chắc chắn. Nhập/sửa tay trước khi cất nháp.' : 'Đối chiếu với hóa đơn gốc trước khi cất nháp; không tự ghi sổ.' };
-}
+export { parseVietnameseNumber, parseTaxInvoiceText } from './tax-invoice-parser';
 export function escapeTaxHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (v) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v]!);
 }

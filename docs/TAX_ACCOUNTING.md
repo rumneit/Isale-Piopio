@@ -49,7 +49,19 @@ Nút tạo mẫu tạo một **sổ mới** chứa A/B/C/D, HG1000/HT04/HT05, 2 
 
 ## PDF và Excel
 
-PDF.js chạy ở worker cùng origin, không bật XFA; giới hạn 10 MB / 30 trang / 500.000 ký tự trích xuất. Worker được dọn kể cả khi nạp file thất bại. File gốc không upload, chưa có tính năng lưu bản gốc. Không có OCR. Bộ parser chắc chắn hiện hỗ trợ mẫu text trong gói có cột phân tách `|`; bố cục khác cần xem text và nhập/sửa tay. Đổi file xóa dữ liệu nhập và xác nhận trước đó. UI bắt buộc xác nhận nhập và tổng gốc trước khi cất; máy chủ đối chiếu tổng được gửi lên. Chưa lưu tổng gốc thành một cột riêng; khi mở lại nháp nhập file, ô đối chiếu được khởi tạo bằng tổng nháp hiện có để người dùng kiểm lại.
+### Giao diện hóa đơn đơn giản
+
+Theo yêu cầu vận hành, giao diện không hiển thị lãi/lỗ hoặc giá vốn. Tổng quan tập trung số hóa đơn và mã hàng đang còn; hóa đơn đã lưu hiển thị ngay từng tên hàng, đơn vị, số lượng, đơn giá và thành tiền. Mục Hóa đơn mua/Hóa đơn bán thay cho tên gọi chứng từ và tab bản in trùng lặp. Thêm sổ, chữ thô PDF, thanh toán và nguồn nhập được thu gọn. Logic số lượng/lô hiện có vẫn hoạt động trong tax_*.
+
+Bộ nhận diện hỗ trợ cả mẫu phân tách `|` và bảng PDF song ngữ có các cột cách nhau bằng nhiều khoảng trắng. Đọc số hóa đơn, ngày/tháng/năm, nhà cung cấp, MST, tên hàng, đơn vị, số lượng, đơn giá và bộ tổng tiền tách rời nếu tự đối chiếu được. Không đoán mã nội bộ hoặc quy đổi đơn vị. Chọn PDF chỉ điền biểu mẫu, không ghi dữ liệu. Khi người dùng lưu, nhà cung cấp từ PDF và kho mặc định còn thiếu có thể được tạo trong danh mục riêng của sổ; giao diện thông báo trước việc này. Hóa đơn mua nháp được giữ tên nguồn ngay cả khi chưa gán mã hàng.
+
+Migration bổ sung `202612270052_tax_invoice_import.sql` chỉ thêm RPC `tax_save_import_document`, không đổi bảng hay RPC POS. RPC gọi luồng lưu nháp hiện có, kiểm tra tiền hàng/tổng gốc và chỉ chấp nhận chênh lệch VAT đúng phép làm tròn đến đồng ở cấp dòng hoặc toàn hóa đơn. Không thay số lượng/đơn giá/chiết khấu. Điều chỉnh thuế được ghi vào dòng và audit để tổng dòng bằng tổng hóa đơn. Tổng sai hoặc thuế tùy ý bị rollback; viewer/anon bị chặn. Cần áp dụng RPC trước khi dùng bản UI này để lưu các PDF có tổng gốc đầy đủ.
+
+Đã áp dụng RPC bổ sung trên project hiện có qua SQL Editor (SHA256 file: `6d48dedb3920d9f1ad8b29f700d9237abeeb54bd0bdac1057bb574d40ff84f37`). Kiểm tra trực tiếp: anon execute=false, authenticated execute=true, security definer với search_path=public, có kiểm tra quyền theo sổ, không tham chiếu bảng POS. Đối chiếu trước/sau migration: số bản ghi và các tổng tồn/giá trị/đơn/công nợ/giao dịch của POS giữ nguyên. Đây là migration chạy thủ công, cần baseline version này nếu chuyển sang CLI.
+
+QA với PDF song ngữ thực tế do người dùng mở: nhận diện ngay tên hàng/đơn vị/10 thùng/đơn giá287.963, tiền hàng2.879.630, thuế230.370, tổng3.110.000. Chỉ lưu nháp trong sổ MẪU (MH-A58B0060); sổ thật không bị ghi dữ liệu. Nháp giữ tên nguồn khi chưa gán mã hàng, hiện đầy đủ dòng hàng sau khi lưu. Tồn mẫu HG1000 vẫn500 cái. Không commit file PDF thật hoặc thông tin định danh nhà cung cấp vào bộ fixture.
+
+PDF.js chạy ở worker cùng origin, không bật XFA; giới hạn 10 MB / 30 trang / 500.000 ký tự trích xuất. Worker được dọn kể cả khi nạp file thất bại. File gốc không upload, chưa có tính năng lưu bản gốc. Không có OCR. Parser hỗ trợ các bố cục xác định ở trên; bố cục khác cần xem text và nhập/sửa tay. Đổi file xóa dữ liệu nhập và xác nhận trước đó. UI bắt buộc xác nhận nhập và tổng gốc trước khi cất; máy chủ đối chiếu tổng được gửi lên. Bộ tổng nhập được giữ trong audit của RPC mới; khi mở lại nháp, ô đối chiếu được khởi tạo bằng tổng nháp hiện có để người dùng kiểm lại.
 
 Excel/CSV hiện dùng mẫu cột: `Tên nguồn`, `Đơn vị`, `Số lượng`, `Đơn giá`, `Thuế suất`. Số theo định dạng máy, thuế ví dụ `0.08`. Tối đa 500 dòng. Chưa có wizard tự ánh xạ cột tùy ý hoặc import nhiều hóa đơn trong một file. File nhập tạo nháp chỉnh được trước khi ghi sổ.
 

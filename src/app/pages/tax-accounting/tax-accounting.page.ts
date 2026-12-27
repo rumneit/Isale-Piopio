@@ -21,6 +21,8 @@ export class TaxAccountingPage implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly readPdf = inject(TAX_PDF_READER);
   @ViewChild('invoiceFrame') invoiceFrame?: ElementRef<HTMLIFrameElement>;
+  @ViewChild('editorPanel') editorPanel?: ElementRef<HTMLElement>;
+  @ViewChild('importRows') importRows?: ElementRef<HTMLElement>;
   invoicePreview: SafeHtml | null = null;
   readonly books = signal<TaxRow[]>([]);
   readonly bookId = signal('');
@@ -32,7 +34,7 @@ export class TaxAccountingPage implements OnInit {
   readonly message = signal('');
   readonly error = signal('');
   readonly section = signal('overview');
-  readonly tabs = [['overview', 'Tổng quan'], ['purchase', 'Mua hàng'], ['sale', 'Bán hàng'], ['invoices', 'Hóa đơn'], ['stock', 'Kho'], ['catalog', 'Danh mục'], ['reports', 'Báo cáo'], ['settings', 'Cài đặt']];
+  readonly tabs = [['overview', 'Tổng quan'], ['purchase', 'Hóa đơn mua'], ['sale', 'Hóa đơn bán'], ['stock', 'Tồn theo hóa đơn'], ['catalog', 'Danh mục'], ['reports', 'Nhập – xuất – tồn'], ['settings', 'Cài đặt']];
   readonly catalogKinds = [['product', 'Hàng hóa'], ['supplier', 'Nhà cung cấp'], ['customer', 'Khách hàng'], ['warehouse', 'Kho']];
   bookName = '';
   search = '';
@@ -49,6 +51,10 @@ export class TaxAccountingPage implements OnInit {
   importWarning = '';
   importFileName = '';
   importError = '';
+  importSupplier = '';
+  importTaxCode = '';
+  importSubtotal = '';
+  importVat = '';
   mapping: any = { supplier: '', source: '', product: '' };
   company: any = {};
   includeVat = false;
@@ -70,6 +76,12 @@ export class TaxAccountingPage implements OnInit {
   sum(field: string, kind?: string) { return this.posted(kind).reduce((sum, d) => sum + Number(d[field] ?? 0), 0); }
   stock(product: string) { return this.state().lots.filter((l) => l['product_id'] === product).reduce((s, l) => s + Number(l['remaining_quantity']), 0); }
   stockValue() { return this.state().lots.reduce((s, l) => s + Number(l['remaining_quantity']) * Number(l['unit_cost']), 0); }
+  lineName(line: any) { return line.source_name || line.internal_name || this.product(line.product_id)?.['name'] || 'Chưa nhập tên sản phẩm'; }
+  lineAmount(line: any) { return Math.round((Number(line.quantity || 0) * Number(line.unit_price || 0) - Number(line.discount || 0)) * 100) / 100; }
+  stockedProducts() { return this.catalog('product').filter((p) => this.stock(p.id) > 0).length; }
+  conversionLabels(c: TaxRow) { return Object.entries(c['data']?.conversions ?? {}).map(([unit, quantity]) => `1 ${unit} = ${this.money(quantity)} ${c['data']?.base_unit || 'cái'}`); }
+  invalidateImportReview(event: Event) { if ((event.target as HTMLInputElement)?.type !== 'checkbox') this.confirmedImport = false; }
+  private reveal(target: 'editor' | 'items') { setTimeout(() => (target === 'items' ? this.importRows : this.editorPanel)?.nativeElement.scrollIntoView?.({ behavior: 'smooth', block: 'start' })); }
   inventoryPeriod() {
     return this.catalog('product').map((p) => {
       let opening = 0, incoming = 0, outgoing = 0;
@@ -103,7 +115,7 @@ export class TaxAccountingPage implements OnInit {
       const id = await this.api.rpc<string>('tax_create_book', { p_name: demo ? 'Sổ mẫu — không phải dữ liệu thật' : this.bookName.trim(), p_demo: demo });
       this.books.set(await this.api.books()); await this.loadBook(id);
       if (demo) await this.seedDemo();
-      this.message.set(demo ? 'Đã tạo sổ mẫu riêng: HG1000 còn 500 cái, giá trị 1.250.000 ₫.' : 'Đã tạo sổ trống riêng biệt.');
+      this.message.set(demo ? 'Đã tạo sổ mẫu riêng: HG1000 còn 500 cái.' : 'Đã tạo sổ trống riêng biệt.');
     });
   }
   newCatalog() { return { id: null, code: '', name: '', base_unit: 'cái', group: '', conversions: '{}', temporary: false, tax_code: '', address: '', phone: '' }; }
@@ -127,14 +139,17 @@ export class TaxAccountingPage implements OnInit {
     this.editorId = null; this.editorLines = [this.blankLine()]; this.resetImport();
     this.editor = { kind, code: `${kind === 'purchase' ? 'MH' : 'BH'}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, partner_id: '', warehouse_id: this.catalog('warehouse')[0]?.id ?? '',
       document_date: this.today(), invoice_no: '', note: '', source_type: 'manual', paid_total: '0',
-      posting_notes: kind === 'purchase' ? 'Gợi ý demo: Nợ 156 / Nợ 1331 / Có 331' : 'Gợi ý demo: Nợ 131 / Có 511, 33311; Nợ 632 / Có 156' };
+      posting_notes: '' };
+    this.reveal('editor');
   }
   editDocument(d: TaxRow) {
     this.resetImport(); this.editorId = d.id; this.editor = { ...d }; this.confirmedImport = true;
     this.importTotal = d['source_type'] === 'manual' ? '' : String(d['total'] ?? '');
+    if (d['source_type'] !== 'manual') { this.importSubtotal = String(d['subtotal'] ?? ''); this.importVat = String(d['vat_total'] ?? ''); }
     this.editorLines = this.documentLines(d.id).map((l) => ({ ...l, manualText: l['manual_lots']?.length ? JSON.stringify(l['manual_lots']) : '' }));
+    this.reveal('editor');
   }
-  selectProduct(line: any) { const p = this.product(line.product_id); if (p) { line.unit = p['data']?.base_unit ?? 'cái'; } }
+  selectProduct(line: any) { const p = this.product(line.product_id); if (p && !line.source_name) { line.unit = p['data']?.base_unit ?? 'cái'; } }
   matchNames() {
     if (!this.editor) return;
     for (const line of this.editorLines) {
@@ -147,6 +162,8 @@ export class TaxAccountingPage implements OnInit {
       if (this.importError) throw new Error('File chưa đọc thành công. Chọn lại file hợp lệ trước khi cất chứng từ.');
       if (this.editor.source_type !== 'manual' && !this.confirmedImport) throw new Error('Cần xác nhận đã đối chiếu dữ liệu nhập với chứng từ gốc');
       if (this.editor.source_type !== 'manual' && !/^\d+(?:\.\d{1,2})?$/.test(String(this.importTotal))) throw new Error('Nhập tổng thanh toán trên hóa đơn gốc để đối chiếu trước khi cất.');
+      if (this.editor.kind === 'purchase' && this.editorLines.some((l) => !String(l.source_name ?? '').trim() || Number(l.quantity) <= 0)) throw new Error('Điền tên sản phẩm và số lượng cho từng dòng trước khi lưu.');
+      if (this.editor.kind === 'purchase') await this.prepareImportCatalog();
       const lines = this.editorLines.map((l) => ({ ...l, manual_lots: l.manualText?.trim() ? JSON.parse(l.manualText) : [] }));
       if (this.editor.kind === 'purchase' && post) {
         for (const line of lines) {
@@ -155,7 +172,12 @@ export class TaxAccountingPage implements OnInit {
           if (!mapping || mapping['product_id'] !== line.product_id) throw new Error('Tên mua chưa gán. Hãy lưu bảng gán tên ở Danh mục trước.');
         }
       }
-      const id = await this.api.rpc<string>('tax_save_document', { p_book: this.bookId(), p_header: { ...this.editor, source_total: this.importTotal }, p_lines: lines, p_id: this.editorId });
+      const totals = this.importSubtotal !== '' && this.importVat !== '' && this.importTotal !== '' ? { subtotal: String(this.importSubtotal), vat: String(this.importVat), total: String(this.importTotal) } : null;
+      const imported = this.editor.kind === 'purchase' && this.editor.source_type !== 'manual' && totals;
+      const id = await this.api.rpc<string>(imported ? 'tax_save_import_document' : 'tax_save_document', {
+        p_book: this.bookId(), p_header: { ...this.editor, source_total: this.importTotal }, p_lines: lines, p_id: this.editorId,
+        ...(imported ? { p_totals: totals } : {}),
+      });
       this.editorId = id; // If posting fails, retry updates this draft instead of creating another.
       if (post) await this.api.rpc('tax_post_document', { p_book: this.bookId(), p_id: id, p_post: true });
       await this.loadBook(this.bookId()); this.message.set(post ? 'Đã ghi sổ và cập nhật lô.' : 'Đã cất nháp. Tồn và báo cáo chính thức chưa thay đổi.');
@@ -179,20 +201,43 @@ export class TaxAccountingPage implements OnInit {
     });
   }
   printInvoice() { this.invoiceFrame?.nativeElement.contentWindow?.print(); }
+  private async prepareImportCatalog() {
+    if (this.editor.source_type === 'manual') return;
+    if (!this.editor.partner_id && this.importSupplier) {
+      const existing = this.catalog('supplier').find((c) => normalizeTaxName(c['name']) === normalizeTaxName(this.importSupplier));
+      if (existing) this.editor.partner_id = existing.id;
+      else {
+        const code = `NCC-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+        const id = await this.api.rpc<string>('tax_save_catalog', { p_book: this.bookId(), p_kind: 'supplier', p_code: code, p_name: this.importSupplier, p_data: { tax_code: this.importTaxCode } });
+        this.state.update((s) => ({ ...s, catalog: [...s.catalog, { id, kind: 'supplier', name: this.importSupplier, code, data: { tax_code: this.importTaxCode } }] }));
+        this.editor.partner_id = id;
+      }
+      this.matchNames();
+    }
+    if (!this.editor.warehouse_id && !this.catalog('warehouse').length) {
+      const id = await this.api.rpc<string>('tax_save_catalog', { p_book: this.bookId(), p_kind: 'warehouse', p_code: 'KHO-HOA-DON', p_name: 'Kho hóa đơn', p_data: {} });
+      this.state.update((s) => ({ ...s, catalog: [...s.catalog, { id, kind: 'warehouse', code: 'KHO-HOA-DON', name: 'Kho hóa đơn', data: {} }] }));
+      this.editor.warehouse_id = id;
+    }
+  }
   resetImport() {
     this.confirmedImport = false; this.importText = ''; this.importTotal = '';
     this.importWarning = ''; this.importFileName = ''; this.importError = '';
+    this.importSupplier = ''; this.importTaxCode = ''; this.importSubtotal = ''; this.importVat = '';
   }
   parseText() {
     this.confirmedImport = false;
     try {
     const parsed = parseTaxInvoiceText(this.importText);
     this.importWarning = parsed.warning; this.importTotal = parsed.total;
+    this.importSupplier = parsed.supplier; this.importTaxCode = parsed.taxCode;
+    this.importSubtotal = parsed.subtotal; this.importVat = parsed.vat;
     this.editor.invoice_no = parsed.invoice;
     this.editor.document_date = parsed.date || this.today();
     const supplier = this.catalog('supplier').find((s) => normalizeTaxName(s['name']) === normalizeTaxName(parsed.supplier));
     this.editor.partner_id = supplier?.id ?? ''; this.editor.source_type = 'pdf'; this.editorLines = parsed.lines.length ? parsed.lines : [this.blankLine()];
     this.importError = ''; this.matchNames();
+    if (parsed.lines.length) this.reveal('items');
     } catch (e: any) { this.importError = e?.message ?? 'Không đọc được nội dung'; }
   }
   async importFile(event: Event) {
@@ -235,8 +280,8 @@ export class TaxAccountingPage implements OnInit {
     await this.api.rpc('tax_clear_demo', { p_book: this.bookId() }); await this.loadBook(this.bookId()); this.message.set('Đã dọn dữ liệu mẫu trong sổ này.');
   }); }
   exportReport() {
-    const rows = [['Loại', 'Số chứng từ', 'Ngày', 'Đối tác', 'Tiền hàng', 'Thuế', 'Tổng', 'Giá vốn', 'Đã thanh toán'],
-      ...this.posted().map((d) => [d['kind'] === 'sale' ? 'Bán' : 'Mua', d['code'], d['document_date'], this.name(d['partner_id']), d['subtotal'], d['vat_total'], d['total'], d['cost_total'], d['paid_total']])];
+    const rows = [['Loại', 'Số hóa đơn', 'Ngày', 'Đối tác', 'Sản phẩm', 'Đơn vị', 'Số lượng', 'Đơn giá', 'Tiền hàng', 'Thuế', 'Thành tiền'],
+      ...this.posted().flatMap((d) => this.documentLines(d.id).map((l) => [d['kind'] === 'sale' ? 'Bán' : 'Mua', d['invoice_no'] || d['code'], d['document_date'], this.name(d['partner_id']), this.lineName(l), l['unit'], l['quantity'], l['unit_price'], l['subtotal'], l['vat'], l['total']]))];
     const csv = '\ufeff' + rows.map((r) => r.map((v) => '"' + String(v ?? '').replace(/"/g, '""').replace(/^[=+@-]/, "'$&") + '"').join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a'); link.href = url; link.download = 'bao-cao-ke-toan-thue.csv'; link.click(); URL.revokeObjectURL(url);
