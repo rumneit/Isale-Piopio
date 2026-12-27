@@ -21,6 +21,8 @@ export class TaxAccountingPage implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly readPdf = inject(TAX_PDF_READER);
   @ViewChild('invoiceFrame') invoiceFrame?: ElementRef<HTMLIFrameElement>;
+  @ViewChild('editorPanel') editorPanel?: ElementRef<HTMLElement>;
+  @ViewChild('importRows') importRows?: ElementRef<HTMLElement>;
   invoicePreview: SafeHtml | null = null;
   readonly books = signal<TaxRow[]>([]);
   readonly bookId = signal('');
@@ -79,6 +81,7 @@ export class TaxAccountingPage implements OnInit {
   stockedProducts() { return this.catalog('product').filter((p) => this.stock(p.id) > 0).length; }
   conversionLabels(c: TaxRow) { return Object.entries(c['data']?.conversions ?? {}).map(([unit, quantity]) => `1 ${unit} = ${this.money(quantity)} ${c['data']?.base_unit || 'cái'}`); }
   invalidateImportReview(event: Event) { if ((event.target as HTMLInputElement)?.type !== 'checkbox') this.confirmedImport = false; }
+  private reveal(target: 'editor' | 'items') { setTimeout(() => (target === 'items' ? this.importRows : this.editorPanel)?.nativeElement.scrollIntoView?.({ behavior: 'smooth', block: 'start' })); }
   inventoryPeriod() {
     return this.catalog('product').map((p) => {
       let opening = 0, incoming = 0, outgoing = 0;
@@ -137,12 +140,14 @@ export class TaxAccountingPage implements OnInit {
     this.editor = { kind, code: `${kind === 'purchase' ? 'MH' : 'BH'}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, partner_id: '', warehouse_id: this.catalog('warehouse')[0]?.id ?? '',
       document_date: this.today(), invoice_no: '', note: '', source_type: 'manual', paid_total: '0',
       posting_notes: '' };
+    this.reveal('editor');
   }
   editDocument(d: TaxRow) {
     this.resetImport(); this.editorId = d.id; this.editor = { ...d }; this.confirmedImport = true;
     this.importTotal = d['source_type'] === 'manual' ? '' : String(d['total'] ?? '');
     if (d['source_type'] !== 'manual') { this.importSubtotal = String(d['subtotal'] ?? ''); this.importVat = String(d['vat_total'] ?? ''); }
     this.editorLines = this.documentLines(d.id).map((l) => ({ ...l, manualText: l['manual_lots']?.length ? JSON.stringify(l['manual_lots']) : '' }));
+    this.reveal('editor');
   }
   selectProduct(line: any) { const p = this.product(line.product_id); if (p && !line.source_name) { line.unit = p['data']?.base_unit ?? 'cái'; } }
   matchNames() {
@@ -232,6 +237,7 @@ export class TaxAccountingPage implements OnInit {
     const supplier = this.catalog('supplier').find((s) => normalizeTaxName(s['name']) === normalizeTaxName(parsed.supplier));
     this.editor.partner_id = supplier?.id ?? ''; this.editor.source_type = 'pdf'; this.editorLines = parsed.lines.length ? parsed.lines : [this.blankLine()];
     this.importError = ''; this.matchNames();
+    if (parsed.lines.length) this.reveal('items');
     } catch (e: any) { this.importError = e?.message ?? 'Không đọc được nội dung'; }
   }
   async importFile(event: Event) {

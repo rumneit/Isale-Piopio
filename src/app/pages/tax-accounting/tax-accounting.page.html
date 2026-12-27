@@ -26,26 +26,8 @@
         <section class="panel"><div class="section-heading"><h2>Hóa đơn đã xác nhận</h2><button class="secondary" (click)="exportReport()">Xuất bảng hàng hóa</button></div><div class="table-wrap"><table><thead><tr><th>Số / Ngày</th><th>Loại</th><th>Đối tác</th><th>Sản phẩm / Số lượng</th><th>Tổng hóa đơn</th></tr></thead><tbody>@for (d of posted(); track d.id) {<tr><td>{{ d['invoice_no'] || d['code'] }}<small>{{ d['document_date'] }}</small></td><td>{{ d['kind'] === 'sale' ? 'Bán' : 'Mua' }}</td><td>{{ name(d['partner_id']) }}</td><td>@for (l of documentLines(d.id); track l.id) {<div>{{ lineName(l) }}<small>{{ money(l['quantity']) }} {{ l['unit'] }}</small></div>}</td><td class="num">{{ money(d['total']) }} ₫</td></tr>} @empty {<tr><td colspan="5">Chưa có hóa đơn đã xác nhận trong kỳ.</td></tr>}</tbody></table></div></section>
       }
       @if (section() === 'purchase' || section() === 'sale' || section() === 'invoices') {
-        <section class="panel"><div class="section-heading"><h2>{{ section() === 'purchase' ? 'Hóa đơn mua' : 'Hóa đơn bán' }}</h2>@if (section() !== 'invoices' && writable()) {<button (click)="newDocument(section())" [disabled]="busy()">+ Thêm hóa đơn</button>}</div>
-            @for (d of documents(section() === 'purchase' ? 'purchase' : 'sale'); track d.id) {
-              <article class="document-card">
-                <div class="section-heading"><div><h3>{{ d['invoice_no'] || d['code'] }}</h3><small>{{ d['document_date'] }} · {{ d['code'] }}</small><p class="document-partner">{{ name(d['partner_id']) }}</p></div><span class="badge" [class.posted]="d['status'] === 'posted'">{{ d['status'] === 'posted' ? 'Đã xác nhận' : 'Nháp — chưa đổi tồn' }}</span></div>
-                <div class="table-wrap"><table class="document-items"><thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="qty">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead><tbody>
-                  @for (l of documentLines(d.id); track l.id) {<tr><td>{{ lineName(l) }}</td><td>{{ l['unit'] }}</td><td class="qty">{{ money(l['quantity']) }}</td><td class="num">{{ money(l['unit_price']) }}</td><td class="num">{{ money(l['subtotal']) }}</td></tr>}
-                  @empty {<tr><td colspan="5">Hóa đơn này chưa có dòng hàng. Mở sửa để bổ sung.</td></tr>}
-                </tbody></table></div>
-                <div class="document-total"><span>Tiền hàng {{ money(d['subtotal']) }} ₫ · Thuế {{ money(d['vat_total']) }} ₫</span><strong>Tổng {{ money(d['total']) }} ₫</strong></div>
-                <div class="row-actions">@if (writable()) {
-                  @if (d['status'] === 'draft') {<button class="secondary" (click)="editDocument(d)" [disabled]="busy()">Sửa hóa đơn</button><button (click)="post(d, true)" [disabled]="busy()">Xác nhận vào sổ</button>}
-                  @else {<button class="secondary" (click)="post(d, false)" [disabled]="busy()">Bỏ xác nhận</button>@if (d['kind'] === 'sale') {<button (click)="invoice(d)" [disabled]="busy()">Bản in / PDF</button>}<details class="extra-actions"><summary>Thanh toán</summary><p>Đã thanh toán: {{ money(d['paid_total']) }} ₫</p><button class="secondary" (click)="newPayment(d)" [disabled]="busy()">Ghi thu / chi</button></details>}
-                }</div>
-                @if (d['invoice_status'] === 'needs_review') {<small>Bản in cần hủy/điều chỉnh.</small>}
-              </article>
-            } @empty {<p>Chưa có hóa đơn. Bấm “Thêm hóa đơn” để chọn file PDF hoặc nhập hàng hóa.</p>}
-        </section>
-        @if (payment && writable()) {<section class="panel"><h2>Ghi thu / chi · {{ payment.code }}</h2><p>Chỉ cập nhật chứng từ trong sổ thuế này. Không tạo giao dịch ở sổ tiền bán hàng.</p><fieldset [disabled]="busy()"><div class="form-grid"><label>Ngày thanh toán<input type="date" [(ngModel)]="payment.date" /></label><label>Số tiền thực thu / chi<input type="number" min="0.01" step="0.01" [(ngModel)]="payment.amount" /></label></div><div class="row-actions"><button (click)="recordPayment()">Xác nhận ghi thu / chi</button><button class="secondary" (click)="payment = null">Đóng</button></div></fieldset></section>}
         @if (editor && writable()) {
-          <section class="panel editor"><div class="section-heading"><h2>{{ editorId ? 'Sửa hóa đơn' : 'Thêm hóa đơn' }}</h2><button class="secondary" (click)="editor = null" [disabled]="busy()">Đóng</button></div>
+          <section #editorPanel class="panel editor"><div class="section-heading"><h2>{{ editorId ? 'Sửa hóa đơn' : 'Thêm hóa đơn' }}</h2><button class="secondary" (click)="editor = null" [disabled]="busy()">Đóng</button></div>
             <fieldset [disabled]="busy()" (input)="invalidateImportReview($event)">
             @if (editor.kind === 'purchase') {
               <details class="import-box" [open]="!editorId"><summary>Chọn PDF / Excel để điền hàng hóa</summary><p>Tối đa 10 MB. PDF có chữ sẽ được đọc vào bảng bên dưới; PDF scan cần nhập tay.</p><label>Chọn file hóa đơn<input type="file" accept=".pdf,.txt,.xlsx,.csv" (change)="importFile($event)" /></label>
@@ -64,7 +46,7 @@
               <label>Số hóa đơn<input [(ngModel)]="editor.invoice_no" /></label><label>Ghi chú<input [(ngModel)]="editor.note" /></label>
             </div>
             @if (editor.source_type !== 'manual' && importSupplier && !editor.partner_id) {<small>Khi lưu sẽ thêm nhà cung cấp trên PDF vào danh mục riêng của sổ này.</small>}
-            <h3>Hàng hóa trên hóa đơn</h3>
+            <h3 #importRows class="import-rows-heading">Hàng hóa trên hóa đơn</h3>
             @if (editor.kind === 'purchase') {<small>Nháp giữ nguyên tên hàng trên PDF. Chỉ cần chọn mã hàng riêng khi muốn xác nhận cập nhật tồn.</small>}
             <div class="table-wrap line-editor"><table><thead><tr>@if (editor.kind === 'purchase') {<th>Tên sản phẩm trên hóa đơn</th>}<th>Mã hàng riêng</th><th>Đơn vị</th><th>Số lượng</th><th>Đơn giá</th><th>Chiết khấu</th><th>Thuế suất</th><th>Thành tiền chưa thuế</th>@if (editor.kind === 'sale') {<th>Chọn tay lô (tùy chọn)</th>}<th></th></tr></thead><tbody>
               @for (line of editorLines; track $index; let i = $index) {
@@ -86,6 +68,24 @@
             <div class="row-actions"><button (click)="saveDocument(false)" [disabled]="!!importError">Lưu hóa đơn nháp</button><button class="secondary" (click)="saveDocument(true)" [disabled]="!!importError">Lưu và xác nhận vào sổ</button></div></fieldset>
           </section>
         }
+        <section class="panel"><div class="section-heading"><h2>{{ section() === 'purchase' ? 'Hóa đơn mua' : 'Hóa đơn bán' }}</h2>@if (section() !== 'invoices' && writable()) {<button (click)="newDocument(section())" [disabled]="busy()">+ Thêm hóa đơn</button>}</div>
+            @for (d of documents(section() === 'purchase' ? 'purchase' : 'sale'); track d.id) {
+              <article class="document-card">
+                <div class="section-heading"><div><h3>{{ d['invoice_no'] || d['code'] }}</h3><small>{{ d['document_date'] }} · {{ d['code'] }}</small><p class="document-partner">{{ name(d['partner_id']) }}</p></div><span class="badge" [class.posted]="d['status'] === 'posted'">{{ d['status'] === 'posted' ? 'Đã xác nhận' : 'Nháp — chưa đổi tồn' }}</span></div>
+                <div class="table-wrap"><table class="document-items"><thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="qty">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead><tbody>
+                  @for (l of documentLines(d.id); track l.id) {<tr><td data-label="Sản phẩm">{{ lineName(l) }}</td><td data-label="Đơn vị">{{ l['unit'] }}</td><td class="qty" data-label="Số lượng">{{ money(l['quantity']) }}</td><td class="num" data-label="Đơn giá">{{ money(l['unit_price']) }}</td><td class="num" data-label="Thành tiền">{{ money(l['subtotal']) }}</td></tr>}
+                  @empty {<tr><td colspan="5">Hóa đơn này chưa có dòng hàng. Mở sửa để bổ sung.</td></tr>}
+                </tbody></table></div>
+                <div class="document-total"><span>Tiền hàng {{ money(d['subtotal']) }} ₫ · Thuế {{ money(d['vat_total']) }} ₫</span><strong>Tổng {{ money(d['total']) }} ₫</strong></div>
+                <div class="row-actions">@if (writable()) {
+                  @if (d['status'] === 'draft') {<button class="secondary" (click)="editDocument(d)" [disabled]="busy()">Sửa hóa đơn</button><button (click)="post(d, true)" [disabled]="busy()">Xác nhận vào sổ</button>}
+                  @else {<button class="secondary" (click)="post(d, false)" [disabled]="busy()">Bỏ xác nhận</button>@if (d['kind'] === 'sale') {<button (click)="invoice(d)" [disabled]="busy()">Bản in / PDF</button>}<details class="extra-actions"><summary>Thanh toán</summary><p>Đã thanh toán: {{ money(d['paid_total']) }} ₫</p><button class="secondary" (click)="newPayment(d)" [disabled]="busy()">Ghi thu / chi</button></details>}
+                }</div>
+                @if (d['invoice_status'] === 'needs_review') {<small>Bản in cần hủy/điều chỉnh.</small>}
+              </article>
+            } @empty {<p>Chưa có hóa đơn. Bấm “Thêm hóa đơn” để chọn file PDF hoặc nhập hàng hóa.</p>}
+        </section>
+        @if (payment && writable()) {<section class="panel"><h2>Ghi thu / chi · {{ payment.code }}</h2><p>Chỉ cập nhật chứng từ trong sổ thuế này. Không tạo giao dịch ở sổ tiền bán hàng.</p><fieldset [disabled]="busy()"><div class="form-grid"><label>Ngày thanh toán<input type="date" [(ngModel)]="payment.date" /></label><label>Số tiền thực thu / chi<input type="number" min="0.01" step="0.01" [(ngModel)]="payment.amount" /></label></div><div class="row-actions"><button (click)="recordPayment()">Xác nhận ghi thu / chi</button><button class="secondary" (click)="payment = null">Đóng</button></div></fieldset></section>}
       }
       @if (section() === 'stock') {
         <section class="panel"><h2>Tồn hiện tại theo mã nội bộ</h2><div class="table-wrap"><table><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>Đơn vị gốc</th><th>Tồn</th></tr></thead><tbody>@for (p of catalog('product'); track p.id) {<tr><td>{{ p['code'] }}</td><td>{{ p['name'] }}</td><td>{{ p['data']?.group }}</td><td>{{ p['data']?.base_unit || 'cái' }}</td><td class="num">{{ money(stock(p.id)) }}</td></tr>}</tbody></table></div></section>
