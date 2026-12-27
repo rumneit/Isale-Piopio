@@ -1,91 +1,99 @@
 <ion-header><ion-toolbar><ion-buttons slot="start"><ion-menu-button menu="app-menu" /></ion-buttons><ion-title>Kế Toán Thuế</ion-title></ion-toolbar></ion-header>
 <ion-content>
   <main class="tax-shell" [attr.aria-busy]="busy()">
-    <header class="tax-heading"><div><p class="eyebrow">PIOPIO · SỔ KẾ TOÁN ĐỘC LẬP</p><h1>Kế Toán Thuế</h1><p>Chứng từ, lô hàng và thuế trong một không gian riêng.</p></div><span class="isolation">Dữ liệu tách biệt với bán hàng / tồn kho</span></header>
+    <header class="tax-heading"><div><p class="eyebrow">PIOPIO · HÓA ĐƠN & HÀNG HÓA</p><h1>Kế Toán Thuế</h1><p>Lưu hóa đơn, xem hàng hóa và theo dõi số lượng.</p></div><span class="isolation">Dữ liệu riêng với bán hàng / tồn kho</span></header>
     @if (error() && !editor) { <div role="alert" class="notice danger">{{ error() }}</div> }
     @if (message()) { <div role="status" class="notice success">{{ message() }}</div> }
     @if (busy()) { <p role="status">Đang xử lý…</p> }
     <section class="panel book-picker">
       <label>Sổ đang làm việc<select [ngModel]="bookId()" (ngModelChange)="chooseBook($event)" [disabled]="busy()"><option value="">Chọn sổ</option>@for (b of books(); track b.id) { <option [value]="b.id">{{ b['name'] }}{{ b['is_demo'] ? ' · MẪU' : '' }}</option> }</select></label>
-      <label>Tên sổ mới<input [(ngModel)]="bookName" placeholder="VD: Kế toán thuế PioPio" maxlength="120" /></label>
-      <button (click)="createBook()" [disabled]="busy() || !bookName.trim()">Tạo sổ trống</button>
-      <button class="secondary" (click)="createBook(true)" [disabled]="busy()">Tạo sổ mẫu riêng</button>
+      <details class="book-create" [open]="!books().length"><summary>Thêm sổ</summary><label>Tên sổ mới<input [(ngModel)]="bookName" placeholder="VD: Kế toán thuế PioPio" maxlength="120" /></label><div class="row-actions"><button (click)="createBook()" [disabled]="busy() || !bookName.trim()">Tạo sổ trống</button><button class="secondary" (click)="createBook(true)" [disabled]="busy()">Tạo sổ mẫu riêng</button></div></details>
     </section>
     @if (book()) {
       @if (book()?.['is_demo']) { <div class="notice">Đang dùng dữ liệu MẪU A/B/C/D. Quy đổi HT04/HT05 là số tạm, cần sửa trước khi dùng thật.</div> }
       @if (!writable()) { <div class="notice">Bạn có quyền chỉ xem sổ này.</div> }
-      <nav aria-label="Phân hệ kế toán">@for (tab of tabs; track tab[0]) { <button [class.active]="section() === tab[0]" (click)="section.set(tab[0]); editor = null" [attr.aria-current]="section() === tab[0] ? 'page' : null">{{ tab[1] }}</button> }</nav>
+      <nav aria-label="Phân hệ kế toán">@for (tab of tabs; track tab[0]) { <button [class.active]="section() === tab[0]" (click)="section.set(tab[0]); editor = null; error.set('')" [disabled]="busy()" [attr.aria-current]="section() === tab[0] ? 'page' : null">{{ tab[1] }}</button> }</nav>
       <div class="filters"><label>Từ ngày<input type="date" [(ngModel)]="fromDate" /></label><label>Đến ngày<input type="date" [(ngModel)]="toDate" /></label><label>Tìm chứng từ<input [(ngModel)]="search" placeholder="Số chứng từ, hóa đơn, đối tác" /></label><button class="secondary" (click)="chooseBook(bookId())" [disabled]="busy()">Làm mới</button></div>
       @if (section() === 'overview' || section() === 'reports') {
         <section class="metrics">
-          <article><span>Giá trị tồn hiện tại</span><strong>{{ money(stockValue()) }} ₫</strong><small>Tính từ các lô còn lại, không theo lọc kỳ</small></article>
-          <article><span>Mua trong kỳ</span><strong>{{ money(sum('subtotal', 'purchase')) }} ₫</strong><small>Chỉ chứng từ đã ghi sổ</small></article>
-          <article><span>Bán trong kỳ</span><strong>{{ money(sum('subtotal', 'sale')) }} ₫</strong><small>Doanh thu chưa thuế</small></article>
-          <article><span>Lãi gộp trong kỳ</span><strong>{{ money(sum('subtotal', 'sale') - sum('cost_total', 'sale')) }} ₫</strong><small>Doanh thu trừ giá vốn lô</small></article>
-          <article><span>GTGT đầu vào / đầu ra</span><strong>{{ money(sum('vat_total', 'purchase')) }} / {{ money(sum('vat_total', 'sale')) }}</strong><small>Số liệu chứng từ; chưa phải tờ khai thuế</small></article>
-          <article><span>Phải thu / phải trả trong kỳ</span><strong>{{ money(sum('total', 'sale') - sum('paid_total', 'sale')) }} / {{ money(sum('total', 'purchase') - sum('paid_total', 'purchase')) }}</strong><small>Tổng trừ số đã thanh toán trên chứng từ</small></article>
+          <article><span>Hóa đơn mua trong kỳ</span><strong>{{ documents('purchase').length }}</strong><small>{{ posted('purchase').length }} đã xác nhận · {{ documents('purchase').length - posted('purchase').length }} nháp</small></article>
+          <article><span>Hóa đơn bán trong kỳ</span><strong>{{ documents('sale').length }}</strong><small>{{ posted('sale').length }} đã xác nhận · {{ documents('sale').length - posted('sale').length }} nháp</small></article>
+          <article><span>Mã hàng đang còn</span><strong>{{ stockedProducts() }}</strong><small>Tồn riêng theo hóa đơn đã xác nhận</small></article>
         </section>
         @if (section() === 'reports') {
           <section class="panel"><h2>Nhập – xuất – tồn theo kỳ</h2><p>Tồn đầu kỳ là phát sinh trước “Từ ngày”; tồn cuối tính đến “Đến ngày”. Chỉ chứng từ đang ghi sổ.</p><div class="table-wrap"><table><thead><tr><th>Mã / Tên</th><th>Tồn đầu</th><th>Nhập</th><th>Xuất</th><th>Tồn cuối</th></tr></thead><tbody>@for (r of inventoryPeriod(); track r.id) {<tr><td>{{ r.code }} · {{ r.name }}</td><td class="num">{{ money(r.opening) }}</td><td class="num">{{ money(r.incoming) }}</td><td class="num">{{ money(r.outgoing) }}</td><td class="num">{{ money(r.ending) }}</td></tr>}</tbody></table></div></section>
         }
-        <section class="panel"><div class="section-heading"><h2>Chứng từ đã ghi sổ</h2><button class="secondary" (click)="exportReport()">Xuất CSV / Excel</button></div><div class="table-wrap"><table><thead><tr><th>Số</th><th>Loại</th><th>Đối tác</th><th>Ngày</th><th>Tiền hàng</th><th>GTGT</th><th>Giá vốn</th><th>Tổng</th></tr></thead><tbody>@for (d of posted(); track d.id) {<tr><td>{{ d['code'] }}</td><td>{{ d['kind'] === 'sale' ? 'Bán' : 'Mua' }}</td><td>{{ name(d['partner_id']) }}</td><td>{{ d['document_date'] }}</td><td class="num">{{ money(d['subtotal']) }}</td><td class="num">{{ money(d['vat_total']) }}</td><td class="num">{{ money(d['cost_total']) }}</td><td class="num">{{ money(d['total']) }}</td></tr>} @empty {<tr><td colspan="8">Chưa có chứng từ đã ghi sổ trong kỳ.</td></tr>}</tbody></table></div></section>
+        <section class="panel"><div class="section-heading"><h2>Hóa đơn đã xác nhận</h2><button class="secondary" (click)="exportReport()">Xuất bảng hàng hóa</button></div><div class="table-wrap"><table><thead><tr><th>Số / Ngày</th><th>Loại</th><th>Đối tác</th><th>Sản phẩm / Số lượng</th><th>Tổng hóa đơn</th></tr></thead><tbody>@for (d of posted(); track d.id) {<tr><td>{{ d['invoice_no'] || d['code'] }}<small>{{ d['document_date'] }}</small></td><td>{{ d['kind'] === 'sale' ? 'Bán' : 'Mua' }}</td><td>{{ name(d['partner_id']) }}</td><td>@for (l of documentLines(d.id); track l.id) {<div>{{ lineName(l) }}<small>{{ money(l['quantity']) }} {{ l['unit'] }}</small></div>}</td><td class="num">{{ money(d['total']) }} ₫</td></tr>} @empty {<tr><td colspan="5">Chưa có hóa đơn đã xác nhận trong kỳ.</td></tr>}</tbody></table></div></section>
       }
       @if (section() === 'purchase' || section() === 'sale' || section() === 'invoices') {
-        <section class="panel"><div class="section-heading"><h2>{{ section() === 'purchase' ? 'Chứng từ mua hàng' : section() === 'invoices' ? 'Hóa đơn khách' : 'Chứng từ bán hàng' }}</h2>@if (section() !== 'invoices' && writable()) {<button (click)="newDocument(section())" [disabled]="busy()">+ Thêm chứng từ</button>}</div>
-          <div class="table-wrap"><table><thead><tr><th>Số / Ngày</th><th>Đối tác</th><th>Trạng thái</th><th>Tổng thanh toán</th><th>Đã thanh toán</th><th>Thao tác</th></tr></thead><tbody>
+        <section class="panel"><div class="section-heading"><h2>{{ section() === 'purchase' ? 'Hóa đơn mua' : 'Hóa đơn bán' }}</h2>@if (section() !== 'invoices' && writable()) {<button (click)="newDocument(section())" [disabled]="busy()">+ Thêm hóa đơn</button>}</div>
             @for (d of documents(section() === 'purchase' ? 'purchase' : 'sale'); track d.id) {
-              <tr><td><strong>{{ d['code'] }}</strong><small>{{ d['document_date'] }} · {{ d['invoice_no'] }}</small></td><td>{{ name(d['partner_id']) }}</td><td><span class="badge" [class.posted]="d['status'] === 'posted'">{{ d['status'] === 'posted' ? 'Đã ghi sổ' : 'Nháp' }}</span><small>{{ d['invoice_status'] === 'needs_review' ? 'Bản in cần hủy/điều chỉnh' : d['invoice_status'] === 'issued' ? 'Đã xuất bản in' : '' }}</small></td><td class="num">{{ money(d['total']) }} ₫</td><td class="num">{{ money(d['paid_total']) }}</td><td><div class="row-actions">@if (writable()) {
-                @if (d['status'] === 'draft') {<button class="secondary" (click)="editDocument(d)" [disabled]="busy()">Sửa nháp</button><button (click)="post(d, true)" [disabled]="busy()">Ghi sổ</button>}
-                @else {<button class="secondary" (click)="post(d, false)" [disabled]="busy()">Bỏ ghi</button><button class="secondary" (click)="newPayment(d)" [disabled]="busy()">Ghi thu / chi</button>@if (d['kind'] === 'sale') {<button (click)="invoice(d)" [disabled]="busy()">Bản in / PDF</button>}}
-              }</div></td></tr>
-            } @empty {<tr><td colspan="6">Chưa có chứng từ. Tạo danh mục riêng trước khi nhập mua/bán.</td></tr>}
-          </tbody></table></div>
+              <article class="document-card">
+                <div class="section-heading"><div><h3>{{ d['invoice_no'] || d['code'] }}</h3><small>{{ d['document_date'] }} · {{ d['code'] }}</small><p class="document-partner">{{ name(d['partner_id']) }}</p></div><span class="badge" [class.posted]="d['status'] === 'posted'">{{ d['status'] === 'posted' ? 'Đã xác nhận' : 'Nháp — chưa đổi tồn' }}</span></div>
+                <div class="table-wrap"><table class="document-items"><thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="qty">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead><tbody>
+                  @for (l of documentLines(d.id); track l.id) {<tr><td>{{ lineName(l) }}</td><td>{{ l['unit'] }}</td><td class="qty">{{ money(l['quantity']) }}</td><td class="num">{{ money(l['unit_price']) }}</td><td class="num">{{ money(l['subtotal']) }}</td></tr>}
+                  @empty {<tr><td colspan="5">Hóa đơn này chưa có dòng hàng. Mở sửa để bổ sung.</td></tr>}
+                </tbody></table></div>
+                <div class="document-total"><span>Tiền hàng {{ money(d['subtotal']) }} ₫ · Thuế {{ money(d['vat_total']) }} ₫</span><strong>Tổng {{ money(d['total']) }} ₫</strong></div>
+                <div class="row-actions">@if (writable()) {
+                  @if (d['status'] === 'draft') {<button class="secondary" (click)="editDocument(d)" [disabled]="busy()">Sửa hóa đơn</button><button (click)="post(d, true)" [disabled]="busy()">Xác nhận vào sổ</button>}
+                  @else {<button class="secondary" (click)="post(d, false)" [disabled]="busy()">Bỏ xác nhận</button>@if (d['kind'] === 'sale') {<button (click)="invoice(d)" [disabled]="busy()">Bản in / PDF</button>}<details class="extra-actions"><summary>Thanh toán</summary><p>Đã thanh toán: {{ money(d['paid_total']) }} ₫</p><button class="secondary" (click)="newPayment(d)" [disabled]="busy()">Ghi thu / chi</button></details>}
+                }</div>
+                @if (d['invoice_status'] === 'needs_review') {<small>Bản in cần hủy/điều chỉnh.</small>}
+              </article>
+            } @empty {<p>Chưa có hóa đơn. Bấm “Thêm hóa đơn” để chọn file PDF hoặc nhập hàng hóa.</p>}
         </section>
         @if (payment && writable()) {<section class="panel"><h2>Ghi thu / chi · {{ payment.code }}</h2><p>Chỉ cập nhật chứng từ trong sổ thuế này. Không tạo giao dịch ở sổ tiền bán hàng.</p><fieldset [disabled]="busy()"><div class="form-grid"><label>Ngày thanh toán<input type="date" [(ngModel)]="payment.date" /></label><label>Số tiền thực thu / chi<input type="number" min="0.01" step="0.01" [(ngModel)]="payment.amount" /></label></div><div class="row-actions"><button (click)="recordPayment()">Xác nhận ghi thu / chi</button><button class="secondary" (click)="payment = null">Đóng</button></div></fieldset></section>}
         @if (editor && writable()) {
-          <section class="panel editor"><div class="section-heading"><h2>{{ editorId ? 'Sửa nháp' : 'Chứng từ mới' }}</h2><button class="secondary" (click)="editor = null" [disabled]="busy()">Đóng</button></div>
-            <fieldset [disabled]="busy()"><div class="form-grid">
-              <label>Số chứng từ<input [(ngModel)]="editor.code" required /></label><label>Ngày chứng từ<input type="date" [(ngModel)]="editor.document_date" /></label>
-              <label>{{ editor.kind === 'purchase' ? 'Nhà cung cấp' : 'Khách hàng' }}<select [(ngModel)]="editor.partner_id" (ngModelChange)="editor.kind === 'purchase' && matchNames()"><option value="">Chọn đối tác riêng</option>@for (c of catalog(editor.kind === 'purchase' ? 'supplier' : 'customer'); track c.id) {<option [value]="c.id">{{ c['code'] }} · {{ c['name'] }}</option>}</select></label>
-              <label>Kho<select [(ngModel)]="editor.warehouse_id"><option value="">Chọn kho riêng</option>@for (c of catalog('warehouse'); track c.id) {<option [value]="c.id">{{ c['name'] }}</option>}</select></label>
-              <label>Số hóa đơn<input [(ngModel)]="editor.invoice_no" /></label><label>Đã thanh toán (VND)<input type="number" min="0" step="0.01" [(ngModel)]="editor.paid_total" /></label>
-              <label>Diễn giải nội bộ<input [(ngModel)]="editor.note" /></label><label>Hạch toán gợi ý demo — sửa được<input [(ngModel)]="editor.posting_notes" /></label>
-            </div>
+          <section class="panel editor"><div class="section-heading"><h2>{{ editorId ? 'Sửa hóa đơn' : 'Thêm hóa đơn' }}</h2><button class="secondary" (click)="editor = null" [disabled]="busy()">Đóng</button></div>
+            <fieldset [disabled]="busy()" (input)="invalidateImportReview($event)">
             @if (editor.kind === 'purchase') {
-              <details class="import-box"><summary>Nhập từ PDF / Excel / nội dung hóa đơn</summary><p>File tối đa 10 MB. File được đọc trên trình duyệt, chưa lưu file gốc lên máy chủ. OCR chưa hỗ trợ.</p><label>Chọn file<input type="file" accept=".pdf,.txt,.xlsx,.csv" (change)="importFile($event)" /></label>
+              <details class="import-box" [open]="!editorId"><summary>Chọn PDF / Excel để điền hàng hóa</summary><p>Tối đa 10 MB. PDF có chữ sẽ được đọc vào bảng bên dưới; PDF scan cần nhập tay.</p><label>Chọn file hóa đơn<input type="file" accept=".pdf,.txt,.xlsx,.csv" (change)="importFile($event)" /></label>
                 @if (importFileName) {<p class="import-file" role="status">File đã chọn: <strong>{{ importFileName }}</strong></p>}
                 @if (importError) {<p class="notice danger" role="alert">{{ importError }}</p>}
-                <label>Nội dung text đã đọc<textarea [(ngModel)]="importText" (ngModelChange)="confirmedImport = false" rows="6"></textarea></label><button class="secondary" (click)="parseText()">Bóc text mẫu và xem trước</button>
-                <p>{{ importWarning }}</p><label>Tổng thanh toán trên hóa đơn gốc (bắt buộc đối chiếu)<input type="number" min="0" step="0.01" [(ngModel)]="importTotal" /></label><p>Máy chủ chặn cất nếu tổng các dòng không khớp tổng này.</p>
+                @if (importWarning) {<p class="import-result" role="status">{{ importWarning }}</p>}
+                @if (importSupplier) {<p><strong>Nhà cung cấp trên PDF:</strong> {{ importSupplier }} @if (importTaxCode) {<small>MST: {{ importTaxCode }}</small>}</p>}
+                <div class="form-grid import-totals"><label>Tiền hàng trên hóa đơn<input type="number" inputmode="decimal" min="0" step="0.01" [(ngModel)]="importSubtotal" (ngModelChange)="confirmedImport = false" /></label><label>Tiền thuế trên hóa đơn<input type="number" inputmode="decimal" min="0" step="0.01" [(ngModel)]="importVat" (ngModelChange)="confirmedImport = false" /></label><label>Tổng thanh toán trên hóa đơn gốc<input type="number" inputmode="decimal" min="0" step="0.01" [(ngModel)]="importTotal" (ngModelChange)="confirmedImport = false" /></label></div>
+                <details><summary>Xem nội dung chữ / nhận diện lại</summary><label>Nội dung text đã đọc<textarea [(ngModel)]="importText" (ngModelChange)="confirmedImport = false" rows="6"></textarea></label><button class="secondary" (click)="parseText()">Nhận diện lại dòng hàng</button></details>
               </details>
             }
-            <div class="table-wrap line-editor"><table><thead><tr>@if (editor.kind === 'purchase') {<th>Tên trên hóa đơn mua</th>}<th>Mã nội bộ</th><th>Đơn vị</th><th>Số lượng</th><th>Đơn giá</th><th>Chiết khấu</th><th>Thuế suất</th>@if (editor.kind === 'sale') {<th>Chọn tay lô (tùy chọn)</th>}<th></th></tr></thead><tbody>
+            <div class="form-grid">
+              <label>Số chứng từ<input [(ngModel)]="editor.code" required /></label><label>Ngày chứng từ<input type="date" [(ngModel)]="editor.document_date" /></label>
+              <label>{{ editor.kind === 'purchase' ? 'Nhà cung cấp' : 'Khách hàng' }}<select [(ngModel)]="editor.partner_id" (ngModelChange)="editor.kind === 'purchase' && matchNames()"><option value="">{{ importSupplier ? 'Tạo từ PDF khi lưu' : 'Chọn đối tác riêng' }}</option>@for (c of catalog(editor.kind === 'purchase' ? 'supplier' : 'customer'); track c.id) {<option [value]="c.id">{{ c['code'] }} · {{ c['name'] }}</option>}</select></label>
+              <label>Kho<select [(ngModel)]="editor.warehouse_id"><option value="">{{ !catalog('warehouse').length && importSupplier ? 'Tạo kho hóa đơn khi lưu' : 'Chọn kho riêng' }}</option>@for (c of catalog('warehouse'); track c.id) {<option [value]="c.id">{{ c['name'] }}</option>}</select></label>
+              <label>Số hóa đơn<input [(ngModel)]="editor.invoice_no" /></label><label>Ghi chú<input [(ngModel)]="editor.note" /></label>
+            </div>
+            @if (editor.source_type !== 'manual' && importSupplier && !editor.partner_id) {<small>Khi lưu sẽ thêm nhà cung cấp trên PDF vào danh mục riêng của sổ này.</small>}
+            <h3>Hàng hóa trên hóa đơn</h3>
+            @if (editor.kind === 'purchase') {<small>Nháp giữ nguyên tên hàng trên PDF. Chỉ cần chọn mã hàng riêng khi muốn xác nhận cập nhật tồn.</small>}
+            <div class="table-wrap line-editor"><table><thead><tr>@if (editor.kind === 'purchase') {<th>Tên sản phẩm trên hóa đơn</th>}<th>Mã hàng riêng</th><th>Đơn vị</th><th>Số lượng</th><th>Đơn giá</th><th>Chiết khấu</th><th>Thuế suất</th><th>Thành tiền chưa thuế</th>@if (editor.kind === 'sale') {<th>Chọn tay lô (tùy chọn)</th>}<th></th></tr></thead><tbody>
               @for (line of editorLines; track $index; let i = $index) {
-                <tr>@if (editor.kind === 'purchase') {<td class="wide" data-label="Tên trên hóa đơn mua"><input [(ngModel)]="line.source_name" aria-label="Tên trên hóa đơn mua" (change)="matchNames()" /></td>}
+                <tr>@if (editor.kind === 'purchase') {<td class="wide source-name" data-label="Tên sản phẩm trên hóa đơn"><textarea [(ngModel)]="line.source_name" rows="2" aria-label="Tên trên hóa đơn mua" (change)="matchNames()"></textarea></td>}
                   <td class="wide" data-label="Mã nội bộ"><select [(ngModel)]="line.product_id" (ngModelChange)="selectProduct(line)" aria-label="Mã hàng nội bộ"><option value="">Chưa gán — chọn tay</option>@for (p of catalog('product'); track p.id) {<option [value]="p.id">{{ p['code'] }} · {{ p['name'] }}</option>}</select></td>
                   <td data-label="Đơn vị"><input [(ngModel)]="line.unit" aria-label="Đơn vị" /></td><td data-label="Số lượng"><input type="number" inputmode="decimal" step="0.001" min="0.001" [(ngModel)]="line.quantity" aria-label="Số lượng" /></td>
                   <td data-label="Đơn giá"><input type="number" inputmode="decimal" step="0.01" min="0" [(ngModel)]="line.unit_price" aria-label="Đơn giá" /></td><td data-label="Chiết khấu"><input type="number" inputmode="decimal" step="0.01" min="0" [(ngModel)]="line.discount" aria-label="Chiết khấu dòng" /></td>
                   <td data-label="Thuế suất"><select [(ngModel)]="line.vat_rate" aria-label="Thuế suất"><option value="">Chưa xác định</option><option value="0">0%</option><option value="0.05">5%</option><option value="0.08">8%</option><option value="0.1">10%</option></select></td>
+                  <td data-label="Thành tiền chưa thuế" class="line-amount">{{ money(lineAmount(line)) }} ₫</td>
                   @if (editor.kind === 'sale') {<td class="wide" data-label="Chọn tay lô (tùy chọn)"><input [(ngModel)]="line.manualText" aria-label="Phân bổ lô thủ công JSON" placeholder='[ {"lot_id":"…","quantity":10} ]' /><small>Để trống = FIFO. Số lượng theo đơn vị gốc. ID lô xem ở Kho.</small></td>}
                   <td class="line-remove"><button class="secondary" (click)="editorLines.splice(i, 1)" [disabled]="editorLines.length === 1" aria-label="Bỏ dòng hàng">×</button></td>
                 </tr>
               }
             </tbody></table></div><button class="secondary" (click)="editorLines.push(blankLine())">+ Thêm dòng</button>
             @if (editor.source_type !== 'manual') {<label class="check"><input type="checkbox" [(ngModel)]="confirmedImport" /> Tôi đã đối chiếu mọi dòng, thuế và tổng với file gốc.</label>}
-            <p>Nháp không đổi tồn. Ghi sổ mua cần tên nguồn đã gán ở Danh mục. Tiền và thuế được tính lại bằng decimal tại máy chủ.</p>
+            <details><summary>Thanh toán / tùy chọn thêm</summary><label>Đã thanh toán (VND)<input type="number" min="0" step="0.01" [(ngModel)]="editor.paid_total" /></label></details>
+            <p>Lưu nháp để giữ hóa đơn. Chỉ khi xác nhận vào sổ mới cập nhật số lượng tồn riêng.</p>
             @if (error()) {<p role="alert" class="notice danger">{{ error() }}</p>}
-            <div class="row-actions"><button class="secondary" (click)="saveDocument(false)" [disabled]="!!importError">Cất nháp</button><button (click)="saveDocument(true)" [disabled]="!!importError">Cất và ghi sổ</button></div></fieldset>
+            <div class="row-actions"><button (click)="saveDocument(false)" [disabled]="!!importError">Lưu hóa đơn nháp</button><button class="secondary" (click)="saveDocument(true)" [disabled]="!!importError">Lưu và xác nhận vào sổ</button></div></fieldset>
           </section>
         }
-        <section class="panel"><h2>Chi tiết / Giá vốn nội bộ</h2><p>Phần này chỉ dùng nội bộ; không đưa vào hóa đơn khách.</p>@for (d of documents(section() === 'purchase' ? 'purchase' : 'sale'); track d.id) {<details><summary>{{ d['code'] }} · {{ name(d['partner_id']) }}</summary>@for (l of documentLines(d.id); track l.id) {<p>{{ l['internal_name'] || 'Chưa gán' }} · {{ money(l['quantity']) }} {{ l['unit'] }} → {{ money(l['base_quantity']) }} đơn vị gốc · Tiền hàng {{ money(l['subtotal']) }} · Thuế {{ money(l['vat']) }} · Tổng {{ money(l['total']) }}</p>@for (a of allocations(l.id); track a.id) {<small>Lô {{ a['lot_id'] }} · {{ money(a['quantity']) }} × {{ money(a['unit_cost']) }} · {{ a['method'] }}</small>}}</details>}</section>
       }
       @if (section() === 'stock') {
         <section class="panel"><h2>Tồn hiện tại theo mã nội bộ</h2><div class="table-wrap"><table><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>Đơn vị gốc</th><th>Tồn</th></tr></thead><tbody>@for (p of catalog('product'); track p.id) {<tr><td>{{ p['code'] }}</td><td>{{ p['name'] }}</td><td>{{ p['data']?.group }}</td><td>{{ p['data']?.base_unit || 'cái' }}</td><td class="num">{{ money(stock(p.id)) }}</td></tr>}</tbody></table></div></section>
-        <section class="panel"><h2>Lô hàng và nguồn giá vốn</h2><div class="table-wrap"><table><thead><tr><th>Lô</th><th>Hàng</th><th>Kho / NCC</th><th>Ngày nhập</th><th>Ban đầu</th><th>Còn lại</th><th>Giá vốn</th><th>Giá trị còn</th></tr></thead><tbody>@for (l of state().lots; track l.id) {<tr><td><code>{{ l.id }}</code></td><td>{{ name(l['product_id']) }}</td><td>{{ name(l['warehouse_id']) }}<small>{{ name(l['supplier_id']) }}</small></td><td>{{ l['received_date'] }}</td><td class="num">{{ money(l['initial_quantity']) }}</td><td class="num">{{ money(l['remaining_quantity']) }}</td><td class="num">{{ money(l['unit_cost']) }}</td><td class="num">{{ money(l['remaining_quantity'] * l['unit_cost']) }}</td></tr>} @empty {<tr><td colspan="8">Chưa có lô. Ghi sổ chứng từ mua để nhập kho.</td></tr>}</tbody></table></div></section>
+        <details class="panel"><summary>Nguồn nhập theo hóa đơn</summary><div class="table-wrap"><table><thead><tr><th>Hàng</th><th>Kho / Nhà cung cấp</th><th>Ngày nhập</th><th>Ban đầu</th><th>Còn lại</th></tr></thead><tbody>@for (l of state().lots; track l.id) {<tr><td>{{ name(l['product_id']) }}</td><td>{{ name(l['warehouse_id']) }}<small>{{ name(l['supplier_id']) }}</small></td><td>{{ l['received_date'] }}</td><td class="num">{{ money(l['initial_quantity']) }}</td><td class="num">{{ money(l['remaining_quantity']) }}</td></tr>} @empty {<tr><td colspan="5">Chưa có hàng nhập từ hóa đơn đã xác nhận.</td></tr>}</tbody></table></div></details>
       }
       @if (section() === 'catalog') {
         <section class="panel"><div class="section-heading"><h2>Danh mục riêng</h2><label>Loại<select [(ngModel)]="catalogKind" (change)="catalogForm = newCatalog()">@for (k of catalogKinds; track k[0]) {<option [value]="k[0]">{{ k[1] }}</option>}</select></label></div>
-          <div class="table-wrap"><table><thead><tr><th>Mã</th><th>Tên</th><th>Thông tin</th><th></th></tr></thead><tbody>@for (c of catalog(catalogKind); track c.id) {<tr><td>{{ c['code'] }}</td><td>{{ c['name'] }}</td><td>{{ c['data'] | json }}</td><td>@if (writable()) {<button class="secondary" (click)="editCatalog(c)">Sửa</button>}</td></tr>}</tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>Mã</th><th>Tên</th><th>Thông tin</th><th></th></tr></thead><tbody>@for (c of catalog(catalogKind); track c.id) {<tr><td>{{ c['code'] }}</td><td>{{ c['name'] }}</td><td>@if (catalogKind === 'product') {{{ c['data']?.base_unit || 'cái' }}<small>{{ c['data']?.group }}</small>@for (conversion of conversionLabels(c); track conversion) {<small>{{ conversion }}</small>}} @else {{{ c['data']?.tax_code }}<small>{{ c['data']?.address }}</small><small>{{ c['data']?.phone }}</small>}</td><td>@if (writable()) {<button class="secondary" (click)="editCatalog(c)">Sửa</button>}</td></tr>}</tbody></table></div>
           @if (writable()) {<fieldset [disabled]="busy()"><div class="form-grid"><label>Mã<input [(ngModel)]="catalogForm.code" /></label><label>Tên nội bộ / Tên đối tác<input [(ngModel)]="catalogForm.name" /></label>
             @if (catalogKind === 'product') {<label>Nhóm<input [(ngModel)]="catalogForm.group" /></label><label>Đơn vị chính<input [(ngModel)]="catalogForm.base_unit" /></label><label>Quy đổi JSON (vd: &#123;"thùng":500&#125;)<input [(ngModel)]="catalogForm.conversions" /></label><label class="check"><input type="checkbox" [(ngModel)]="catalogForm.temporary" /> Quy đổi tạm — cần xác nhận</label>}
             @else {<label>Mã số thuế<input [(ngModel)]="catalogForm.tax_code" /></label><label>Địa chỉ<input [(ngModel)]="catalogForm.address" /></label><label>Điện thoại<input [(ngModel)]="catalogForm.phone" /></label>}
@@ -97,13 +105,13 @@
         </section>
       }
       @if (section() === 'settings') {
-        @if (owner()) {<section class="panel"><h2>Đơn vị và cấu hình sổ</h2><fieldset [disabled]="busy()"><div class="form-grid"><label>Tên đơn vị<input [(ngModel)]="company.name" /></label><label>Mã số thuế<input [(ngModel)]="company.tax_code" /></label><label>Địa chỉ<input [(ngModel)]="company.address" /></label><label>Điện thoại<input [(ngModel)]="company.phone" /></label></div><label class="check"><input type="checkbox" [(ngModel)]="includeVat" /> Tính thuế GTGT đầu vào vào giá vốn (không khấu trừ)</label><p>Thiết lập giá vốn bị khóa khi sổ có chứng từ đã ghi sổ. FIFO là mặc định.</p><button (click)="settings()">Lưu cấu hình</button></fieldset></section>
+        @if (owner()) {<section class="panel"><h2>Thông tin đơn vị</h2><fieldset [disabled]="busy()"><div class="form-grid"><label>Tên đơn vị<input [(ngModel)]="company.name" /></label><label>Mã số thuế<input [(ngModel)]="company.tax_code" /></label><label>Địa chỉ<input [(ngModel)]="company.address" /></label><label>Điện thoại<input [(ngModel)]="company.phone" /></label></div><button (click)="settings()">Lưu thông tin</button></fieldset></section>
           <section class="panel"><h2>Phân quyền riêng theo sổ</h2><p>Người được thêm cần có tài khoản đăng nhập sẵn. Quyền này độc lập với quyền bán hàng.</p><fieldset [disabled]="busy()"><div class="form-grid"><label>Email người dùng<input type="email" [(ngModel)]="memberEmail" /></label><label>Vai trò<select [(ngModel)]="memberRole"><option value="viewer">Chỉ xem</option><option value="accountant">Kế toán / kho</option><option value="remove">Gỡ quyền</option></select></label></div><button (click)="invite()">Cập nhật quyền</button></fieldset><ul>@for (m of state().members; track m['user_id']) {<li>{{ m['user_id'] }} · {{ m['role'] }}</li>}</ul></section>
           @if (book()?.['is_demo']) {<section class="panel"><h2>Dọn sổ mẫu</h2><p>Chỉ xóa bản ghi trong sổ mẫu đang mở; không tác động sổ thật hoặc phân hệ cũ.</p><button class="destructive" (click)="clearDemo()" [disabled]="busy()">Xóa dữ liệu sổ mẫu</button></section>}
         }
         <section class="panel"><h2>Lịch sử thao tác</h2><div class="table-wrap"><table><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Thao tác</th><th>Đối tượng</th></tr></thead><tbody>@for (a of state().audit; track a.id) {<tr><td>{{ a['created_at'] | date:'dd/MM/yyyy HH:mm':' +0700' }}</td><td>{{ a['actor_id'] }}</td><td>{{ a['action'] }}</td><td>{{ a['entity_id'] }}</td></tr>}</tbody></table></div></section>
       }
-      <footer>Hạch toán là gợi ý demo sửa được. Bản in PDF không phải hóa đơn điện tử có mã cơ quan thuế. Không kết nối MISA/meInvoice/cơ quan thuế.</footer>
+      <footer>Hóa đơn và số lượng trong mục này độc lập với phần bán hàng/tồn kho. Bản in không thay thế hóa đơn điện tử của nhà cung cấp.</footer>
     }
   </main>
 </ion-content>

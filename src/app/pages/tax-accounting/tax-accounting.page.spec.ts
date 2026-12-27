@@ -63,4 +63,33 @@ describe('Tax import replacement safety', () => {
     page.importText = '1 | wrong columns'; page.parseText();
     expect(page.confirmedImport).toBe(false); expect(page.importError).toContain('chưa hỗ trợ');
   });
+  it('fills bilingual PDF rows immediately, without waiting for a catalog mapping', async () => {
+    vi.mocked(readTaxPdf).mockResolvedValue(`CÔNG TY MẪU
+Số (No.) : QA-123
+Ngày (Date) 07 Tháng (Month) 05 Năm (Year) 2026
+Thuế suất GTGT (VAT Rate) : 8 % Tiền thuế GTGT (VAT Amount) :
+Cộng tiền hàng (Total) :
+Tổng tiền thanh toán (Grand Total) :
+1   Hàng giấy mẫu   Thùng   10   287.963,000   2.879.630,00
+2.879.630,00
+230.370,00
+3.110.000,00`);
+    await page.importFile(eventFor('bilingual.pdf'));
+    expect(page.editor.invoice_no).toBe('QA-123');
+    expect(page.editorLines[0]).toMatchObject({ source_name: 'Hàng giấy mẫu', unit: 'Thùng', quantity: '10', unit_price: '287963.000', product_id: '' });
+    expect(page.importTotal).toBe('3110000.00'); expect(page.importVat).toBe('230370.00');
+    expect(page.lineName(page.editorLines[0])).toBe('Hàng giấy mẫu');
+    expect(page.lineAmount(page.editorLines[0])).toBe(2879630);
+    expect(rpc).not.toHaveBeenCalled(); // Selecting a PDF never writes catalogs or stock.
+  });
+  it('preserves the source unit after assigning an internal product', () => {
+    page.state.update((s) => ({ ...s, catalog: [{ id: 'p1', kind: 'product', name: 'Hàng giấy', data: { base_unit: 'cái', conversions: { Thùng: 100 } } }] }));
+    const imported = { source_name: 'Tên trên PDF', product_id: 'p1', unit: 'Thùng' };
+    page.selectProduct(imported); expect(imported.unit).toBe('Thùng');
+  });
+  it('invalidates review after editing a field without blocking the review checkbox itself', () => {
+    page.invalidateImportReview({ target: { type: 'number' } } as unknown as Event); expect(page.confirmedImport).toBe(false);
+    page.confirmedImport = true;
+    page.invalidateImportReview({ target: { type: 'checkbox' } } as unknown as Event); expect(page.confirmedImport).toBe(true);
+  });
 });

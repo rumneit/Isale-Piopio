@@ -4,6 +4,8 @@ ion-content{--background:#f2f6f8}.tax-shell{max-width:1500px;margin:auto;padding
 @media(max-width:800px){.tax-shell{padding:16px}.tax-heading{align-items:start;flex-direction:column;gap:8px}h1{font-size:27px}.isolation{max-width:none}.panel{padding:16px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics article{padding:15px}.metrics strong{font-size:19px}.form-grid{grid-template-columns:1fr 1fr}.section-heading{align-items:start}.book-picker button{flex:1}.filters label{min-width:130px}}
 @media(max-width:480px){.metrics,.form-grid{grid-template-columns:1fr}.section-heading{flex-direction:column}.book-picker label{min-width:100%}.filters{gap:10px}.metrics strong{font-size:23px}}
 .import-file,.notice{overflow-wrap:anywhere}
+.book-create{border:0;padding:0;min-width:120px}.book-create .row-actions{margin-top:12px}.book-picker>label{max-width:600px}
+.document-card{border:1px solid var(--tax-line);border-radius:10px;padding:18px;margin:18px 0}.document-card h3{font-size:17px;font-weight:750;margin:0 0 5px}.document-partner{margin:7px 0 0;font-size:14px}.document-card .section-heading{margin-bottom:8px}.document-total{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin:16px 0;font-size:13px;color:#506676}.document-total strong{color:var(--tax-ink);font-size:17px}.document-items td:first-child{min-width:200px}.document-items td:nth-child(2){white-space:nowrap}.qty{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}.extra-actions{padding:0;border:0}.extra-actions summary{padding:11px 8px;font-size:13px}.extra-actions p{font-size:13px;margin:5px 0}.source-name textarea{min-width:220px}.line-amount{white-space:nowrap;font-variant-numeric:tabular-nums}.import-result{color:#096b65;font-weight:650}.import-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:600px){
   input,select,textarea{font-size:16px}button{min-height:44px}
   .metrics strong{overflow-wrap:anywhere}.form-grid>label{min-width:0}
@@ -16,4 +18,5 @@ ion-content{--background:#f2f6f8}.tax-shell{max-width:1500px;margin:auto;padding
   .line-editor td input,.line-editor td select{min-width:0;width:100%}
   .line-editor .line-remove{justify-content:end}.line-remove button{align-self:end;min-width:44px}
   .invoice-preview{inset:6px;padding:12px;gap:8px}.invoice-preview .section-heading{gap:10px;margin-bottom:0}
+  .document-card{padding:12px}.document-card .section-heading{flex-direction:column;gap:10px}.document-total{flex-direction:column}.document-items{min-width:570px}.import-totals{grid-template-columns:1fr}.source-name textarea{min-width:0}
 }
