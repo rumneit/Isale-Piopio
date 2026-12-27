@@ -37,7 +37,7 @@ describe('Tax import replacement safety', () => {
     vi.mocked(readTaxPdf).mockRejectedValue(new Error('PDF bị hỏng'));
     await page.importFile(eventFor('broken.pdf'));
     expect(page.importError).toBe('PDF bị hỏng'); expect(page.confirmedImport).toBe(false);
-    expect(page.editorLines[0].unit_price).toBe('0'); expect(page.importTotal).toBe('');
+    expect(page.editorLines[0].unit_price).toBe(''); expect(page.importTotal).toBe('');
     page.confirmedImport = true;
     await page.saveDocument(false); expect(rpc).not.toHaveBeenCalled(); expect(page.error()).toContain('File chưa đọc thành công');
   });
@@ -61,7 +61,7 @@ describe('Tax import replacement safety', () => {
   });
   it('invalidates confirmation and reports malformed pasted text without leaving an unhandled exception', () => {
     page.importText = '1 | wrong columns'; page.parseText();
-    expect(page.confirmedImport).toBe(false); expect(page.importError).toContain('chưa hỗ trợ');
+    expect(page.confirmedImport).toBe(false); expect(page.editorLines[0].quantity).toBe(''); expect(page.importWarning).toContain('chưa nhận diện');
   });
   it('fills bilingual PDF rows immediately, without waiting for a catalog mapping', async () => {
     vi.mocked(readTaxPdf).mockResolvedValue(`CÔNG TY MẪU
@@ -91,5 +91,15 @@ Tổng tiền thanh toán (Grand Total) :
     page.invalidateImportReview({ target: { type: 'number' } } as unknown as Event); expect(page.confirmedImport).toBe(false);
     page.confirmedImport = true;
     page.invalidateImportReview({ target: { type: 'checkbox' } } as unknown as Event); expect(page.confirmedImport).toBe(true);
+  });
+  it('blocks an invoice mismatch before creating suppliers or saving drafts', async () => {
+    page.editor.source_type = 'pdf'; page.editor.invoice_no = 'QA-1'; page.importSupplier = 'CÔNG TY MẪU'; page.editor.partner_id = '';
+    page.editorLines = [{ source_name: 'A', unit: 'Hộp', quantity: '2', unit_price: '100', discount: '0', vat_rate: '0.08', source_amount: '100' }];
+    page.importSubtotal = '100'; page.importVat = '8'; page.importTotal = '108'; page.confirmedImport = true;
+    await page.saveDocument(false); expect(rpc).not.toHaveBeenCalled(); expect(page.importIssues.join(' ')).toContain('thành tiền trên PDF');
+  });
+  it('blocks a PDF containing distinct invoice numbers', () => {
+    page.importText = 'Số hóa đơn: QA-1\nSố hóa đơn: QA-2'; page.parseText();
+    expect(page.importError).toContain('nhiều hóa đơn');
   });
 });

@@ -56,4 +56,53 @@ describe('Bilingual supplier PDF text', () => {
   it('rejects an invalid calendar date without silently normalizing it', () => {
     expect(parseTaxInvoiceText(bilingualInvoice.replace('(Date)   07', '(Date)   31').replace('(Month)   05', '(Month)   02')).date).toBe('');
   });
+  it('uses header names for reordered columns, item codes, discounts and different VAT rates', () => {
+    const text = `CÔNG TY MẪU
+Số: QA-9
+Ngày lập: 27/12/2026
+STT | Mã hàng | Tên sản phẩm | Số lượng | Đơn vị | Đơn giá | Chiết khấu | Thuế suất | Thành tiền
+1 | A01 | Sản phẩm A | 2 | Thùng | 1.000 | 100 | 8% | 1.900
+2 | B02 | Sản phẩm B | 1,5 | Hộp | 2.000 | 0 | 10% | 3.000
+Cộng tiền hàng: 4.900
+Tiền thuế GTGT: 452
+Tổng tiền thanh toán: 5.352`;
+    const result = parseTaxInvoiceText(text);
+    expect(result.invoice).toBe('QA-9'); expect(result.lines).toHaveLength(2);
+    expect(result.lines[0]).toMatchObject({ source_name: 'Sản phẩm A', quantity: '2', unit: 'Thùng', discount: '100', vat_rate: '0.08' });
+    expect(result.lines[1]).toMatchObject({ quantity: '1.5', vat_rate: '0.1' }); expect(result.issues).toEqual([]);
+  });
+  it('supports English labels and comma grouping without multiplying decimal values by 1000', () => {
+    const text = `Seller: Example Supplier
+Invoice No: TEST-123
+Invoice Date: 2026-12-27
+No. | Description | Unit | Quantity | Unit Price | VAT Rate | Amount
+1 | Product A | Box | 1.25 | 1,200.00 | 8% | 1,500.00
+Subtotal: 1,500.00
+Tax Amount: 120.00
+Grand Total: 1,620.00`;
+    const result = parseTaxInvoiceText(text);
+    expect(result).toMatchObject({ numberStyle: 'en', supplier: 'Example Supplier', date: '2026-12-27', total: '1620.00' });
+    expect(result.lines[0]).toMatchObject({ quantity: '1.25', unit_price: '1200.00', source_amount: '1500.00' }); expect(result.issues).toEqual([]);
+  });
+  it('accepts comma-grouped integer amounts and allows an explicit format override', () => {
+    const text = `CÔNG TY MẪU\n1 | Hàng A | Hộp | 2 | 1,250 | 2,500`;
+    expect(parseTaxInvoiceText(text).lines[0].unit_price).toBe('1250');
+    expect(parseTaxInvoiceText(text, 'vi').lines[0].unit_price).toBe('1.250');
+  });
+  it('identifies multiple invoices and skipped item sequence instead of silently merging them', () => {
+    const multi = parseTaxInvoiceText(bilingualInvoice + '\nSố hóa đơn: ANOTHER-99'); expect(multi.multipleInvoices).toBe(true);
+    const skipped = parseTaxInvoiceText(bilingualInvoice.replace('2.879.630,00\n230.370', '3   Hàng B   Hộp   1   1.000   1.000\n2.880.630,00\n230.370').replace('3.110.000,00', '3.111.000,00'));
+    expect(skipped.issues.join(' ')).toContain('Số thứ tự');
+  });
+  it('does not use the buyer company as supplier when the seller is unknown', () => {
+    const result = parseTaxInvoiceText('HÓA ĐƠN\nKhách hàng: A\nCÔNG TY NGƯỜI MUA'); expect(result.supplier).toBe('');
+  });
+  it('flags an explicit foreign currency rather than treating it as VND', () => {
+    const result = parseTaxInvoiceText('Currency: USD\n' + bilingualInvoice);
+    expect(result.currency).toBe('USD'); expect(result.issues.join(' ')).toContain('USD');
+  });
+  it('reads Vietnamese combining accents and invisible PDF spacing consistently', () => {
+    const result = parseTaxInvoiceText(bilingualInvoice.normalize('NFD').replace('GTGT', 'GT\u200bGT'));
+    expect(result.invoice).toBe('QA-00001'); expect(result.lines[0].source_name).toBe('Hàng giấy mẫu màu vàng'); expect(result.issues).toEqual([]);
+  });
 });
